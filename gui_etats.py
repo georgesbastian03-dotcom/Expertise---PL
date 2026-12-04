@@ -3,6 +3,9 @@
 Tout fonctionne en local, sans IA, sans internet, sans clé ni abonnement.
 """
 import os
+import re
+
+import dossiers
 import subprocess
 import sys
 import threading
@@ -123,6 +126,59 @@ class ScrollArea(ttk.Frame):
         self.canvas = canvas
 
 
+def find_folder_by_number(parent, cfg, save_cfg, text):
+    """Dossier du n° tapé (« 3729 »), cherché directement dans la Dropbox.
+    Plusieurs résultats → petite liste au choix. None si rien."""
+    try:
+        found = dossiers.find_dossier(text, cfg)
+    except ValueError as exc:
+        messagebox.showwarning("N° de dossier", str(exc), parent=parent)
+        return None
+    save_cfg()
+    if not found:
+        messagebox.showinfo(
+            "N° de dossier",
+            f"Dossier {dossiers.normalize(text)} introuvable.\n\nOuvrez une fois un dossier avec « Parcourir… » : "
+            "le programme retiendra où sont vos dossiers DEF.", parent=parent)
+        return None
+    if len(found) == 1:
+        return found[0]
+    win = tk.Toplevel(parent)
+    win.title("Plusieurs dossiers")
+    win.transient(parent)
+    lb = tk.Listbox(win, width=90, height=min(10, len(found)))
+    for p in found:
+        lb.insert("end", os.path.basename(p))
+    lb.selection_set(0)
+    lb.pack(padx=10, pady=10)
+    choice = {}
+
+    def ok(_e=None):
+        sel = lb.curselection()
+        if sel:
+            choice["p"] = found[sel[0]]
+        win.destroy()
+    lb.bind("<Double-1>", ok)
+    ttk.Button(win, text="Ouvrir", command=ok).pack(pady=(0, 10))
+    win.grab_set()
+    parent.wait_window(win)
+    return choice.get("p")
+
+
+def number_row(parent, row, on_open):
+    """« N° : [3729] [Ouvrir] » ; Entrée lance aussi l'ouverture."""
+    g = ttk.Frame(parent)
+    g.grid(row=row, column=0, columnspan=4, sticky="w", pady=(0, 6))
+    ttk.Label(g, text="N° :").pack(side="left")
+    var = tk.StringVar()
+    e = ttk.Entry(g, textvariable=var, width=12)
+    e.pack(side="left", padx=6)
+    e.bind("<Return>", lambda _e: on_open(var.get()))
+    ttk.Button(g, text="Ouvrir ce dossier", command=lambda: on_open(var.get())).pack(side="left")
+    ttk.Label(g, text="(ex. 3729 : trouvé directement dans la Dropbox)", foreground=GREY).pack(side="left", padx=6)
+    return var
+
+
 def section(parent, title):
     f = ttk.LabelFrame(parent, text=title, padding=10)
     f.pack(fill="x", pady=(0, 10))
@@ -240,12 +296,13 @@ class SortieTab(ttk.Frame):
         # Dossier
         f = section(R, "Dossier")
         f.columnconfigure(1, weight=1)
+        number_row(f, 0, self._open_number)
         self.folder_var = tk.StringVar()
-        ttk.Label(f, text="Dossier du n° :").grid(row=0, column=0, sticky="w")
-        ttk.Entry(f, textvariable=self.folder_var).grid(row=0, column=1, sticky="we", padx=6)
-        ttk.Button(f, text="Parcourir…", command=self._choose_folder).grid(row=0, column=2)
+        ttk.Label(f, text="Dossier du n° :").grid(row=1, column=0, sticky="w")
+        ttk.Entry(f, textvariable=self.folder_var).grid(row=1, column=1, sticky="we", padx=6)
+        ttk.Button(f, text="Parcourir…", command=self._choose_folder).grid(row=1, column=2)
         g = ttk.Frame(f)
-        g.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        g.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
         labeled_entry(g, 0, 0, "N° de dossier", self.sv("dossier"), 12)
         labeled_entry(g, 0, 2, "Initiales", self.sv("initiales", "GB"), 6)
         ttk.Button(g, text="Ouvrir une saisie…", command=self._open_saisie).grid(row=0, column=4, padx=(10, 4))
@@ -448,11 +505,18 @@ class SortieTab(ttk.Frame):
         self._update_total()
 
     # -- actions -------------------------------------------------------------
+    def _open_number(self, text):
+        folder = find_folder_by_number(self, self.cfg, self.save_cfg, text)
+        if folder:
+            self._use_folder(folder)
+
     def _choose_folder(self):
         start = self.cfg.get("last_sortie_parent", "") or None
         folder = filedialog.askdirectory(title="Dossier du n° (sortie locative)", initialdir=start)
-        if not folder:
-            return
+        if folder:
+            self._use_folder(folder)
+
+    def _use_folder(self, folder):
         try:
             ee.securite.check_dossier_folder(folder)
         except Exception as exc:  # noqa: BLE001
@@ -901,23 +965,24 @@ class EntreeTab(ttk.Frame):
 
         f = section(R, "1. Dossier")
         f.columnconfigure(1, weight=1)
+        number_row(f, 0, self._open_number)
         self.folder_var = tk.StringVar()
-        ttk.Label(f, text="Dossier du n° :").grid(row=0, column=0, sticky="w")
-        ttk.Entry(f, textvariable=self.folder_var).grid(row=0, column=1, sticky="we", padx=6)
-        ttk.Button(f, text="Parcourir…", command=self._choose_folder).grid(row=0, column=2)
+        ttk.Label(f, text="Dossier du n° :").grid(row=1, column=0, sticky="w")
+        ttk.Entry(f, textvariable=self.folder_var).grid(row=1, column=1, sticky="we", padx=6)
+        ttk.Button(f, text="Parcourir…", command=self._choose_folder).grid(row=1, column=2)
         ttk.Button(f, text="Plusieurs dossiers…", command=lambda: EntreeBatchWindow(self, self.cfg, self.save_cfg)).grid(
-            row=0, column=3, padx=(6, 0))
-        ttk.Label(f, text="Word à finaliser :").grid(row=1, column=0, sticky="w", pady=(6, 0))
+            row=1, column=3, padx=(6, 0))
+        ttk.Label(f, text="Word à finaliser :").grid(row=2, column=0, sticky="w", pady=(6, 0))
         self.docx_var = tk.StringVar()
         self.docx_combo = ttk.Combobox(f, textvariable=self.docx_var, state="readonly")
-        self.docx_combo.grid(row=1, column=1, sticky="we", padx=6, pady=(6, 0))
+        self.docx_combo.grid(row=2, column=1, sticky="we", padx=6, pady=(6, 0))
         self.docx_combo.bind("<<ComboboxSelected>>", lambda _e: self._load_parties())
         self.newname_var = tk.StringVar()
-        ttk.Label(f, text="Nom final :").grid(row=2, column=0, sticky="w", pady=(6, 0))
-        ttk.Entry(f, textvariable=self.newname_var).grid(row=2, column=1, sticky="we", padx=6, pady=(6, 0))
+        ttk.Label(f, text="Nom final :").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        ttk.Entry(f, textvariable=self.newname_var).grid(row=3, column=1, sticky="we", padx=6, pady=(6, 0))
         self.info_var = tk.StringVar()
         ttk.Label(f, textvariable=self.info_var, foreground=GREY, wraplength=760, justify="left").grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
+            row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
         # Entrée AISBW : formulaire PDF rempli sur place + en-tête du reportage
         self.form_var = tk.StringVar()
         self.formname_var = tk.StringVar()
@@ -926,12 +991,12 @@ class EntreeTab(ttk.Frame):
         for r, (lab, widget) in enumerate((
                 ("Formulaire AISBW :", ttk.Combobox(f, textvariable=self.form_var, state="readonly")),
                 ("Renommer en :", ttk.Entry(f, textvariable=self.formname_var)),
-                ("Adresse (en-tête) :", ttk.Entry(f, textvariable=self.header_var))), start=4):
+                ("Adresse (en-tête) :", ttk.Entry(f, textvariable=self.header_var))), start=5):
             lw = ttk.Label(f, text=lab)
             lw.grid(row=r, column=0, sticky="w", pady=(6, 0))
             widget.grid(row=r, column=1, sticky="we", padx=6, pady=(6, 0))
             self.aisbw_widgets += [lw, widget]
-            if r == 4:
+            if r == 5:
                 self.form_combo = widget
         self._show_aisbw(False)
 
@@ -992,11 +1057,18 @@ class EntreeTab(ttk.Frame):
                 }.get(self.kind, self.kind)
 
     # -- dossier -------------------------------------------------------------
+    def _open_number(self, text):
+        folder = find_folder_by_number(self, self.cfg, self.save_cfg, text)
+        if folder:
+            self._use_folder(folder)
+
     def _choose_folder(self):
         start = self.cfg.get("last_entree_parent", "") or None
         folder = filedialog.askdirectory(title="Dossier du n° (entrée locative)", initialdir=start)
-        if not folder:
-            return
+        if folder:
+            self._use_folder(folder)
+
+    def _use_folder(self, folder):
         self.cfg["last_entree_parent"] = os.path.dirname(folder)
         self.save_cfg()
         try:
@@ -1481,6 +1553,16 @@ class EntreeBatchWindow(tk.Toplevel):
         ttk.Entry(row, textvariable=self.parent_var).pack(side="left", fill="x", expand=True)
         ttk.Button(row, text="Parcourir…", command=self._choose).pack(side="left", padx=6)
         ttk.Button(row, text="Rechercher", command=self._scan).pack(side="left")
+        nrow = ttk.Frame(frm)
+        nrow.pack(fill="x", pady=(4, 4))
+        ttk.Label(nrow, text="Ou les n° à faire :").pack(side="left")
+        self.nums_var = tk.StringVar()
+        ne = ttk.Entry(nrow, textvariable=self.nums_var)
+        ne.pack(side="left", fill="x", expand=True, padx=6)
+        ne.bind("<Return>", lambda _e: self._add_numbers())
+        ttk.Button(nrow, text="Ajouter à la liste", command=self._add_numbers).pack(side="left")
+        ttk.Label(frm, foreground=GREY, text="ex. « 3729 3484 3536 » ou « 3729, 3484 » : chaque dossier est retrouvé "
+                  "directement dans la Dropbox.").pack(anchor="w")
         cols = ("dossier", "photos", "statut")
         self.tree = ttk.Treeview(frm, columns=cols, show="headings", selectmode="extended", height=12)
         for c, h, w in (("dossier", "Dossier", 520), ("photos", "Photos", 170), ("statut", "Statut", 250)):
@@ -1549,6 +1631,51 @@ class EntreeBatchWindow(tk.Toplevel):
 
         run_async(self, lambda: ee.find_pending(parent, initiales=ini, skipped=skipped), done,
                   lambda e: messagebox.showerror("Recherche", str(e), parent=self))
+
+    def _add_numbers(self):
+        nums = [n for n in re.split(r"[\s,;/+]+", self.nums_var.get().strip()) if n]
+        if not nums:
+            return
+        ini = self.ini_var.get().strip().upper()
+        cfg = self.cfg
+        self.status.set("Recherche des dossiers dans la Dropbox…")
+
+        def work():
+            added, notes = [], []
+            for n in nums:
+                try:
+                    folders = dossiers.find_dossier(n, cfg)
+                except ValueError:
+                    notes.append(f"« {n} » : n° non reconnu")
+                    continue
+                if not folders:
+                    notes.append(f"{dossiers.normalize(n)} : dossier introuvable")
+                    continue
+                for folder in folders:
+                    skipped = []
+                    found = ee.find_pending(folder, initiales=ini, skipped=skipped)
+                    if found:
+                        added += found
+                    elif skipped:
+                        notes.append(f"{os.path.basename(folder)} : initiales {skipped[0][1]}, pas les vôtres ({ini})")
+                    elif ee.parse_folder_name(folder)["type"].upper() not in ("ELLE", "ELE"):
+                        notes.append(f"{os.path.basename(folder)} : ce n'est pas une entrée")
+                    else:
+                        notes.append(f"{os.path.basename(folder)} : Word déjà finalisé (ou absent)")
+            return added, notes
+
+        def done(res):
+            added, notes = res
+            known = {j["folder"] for j in self.jobs}
+            new = [dict(j, photos=None) for j in added if j["folder"] not in known]
+            self.jobs += new
+            self.save_cfg()
+            self._refresh()
+            self.nums_var.set("")
+            self.status.set(f"{len(new)} dossier(s) ajouté(s) à la liste."
+                            + (("  " + " • ".join(notes)) if notes else ""))
+
+        run_async(self, work, done, lambda e: messagebox.showerror("Recherche", str(e), parent=self))
 
     def _refresh(self, statuses=None):
         self.tree.delete(*self.tree.get_children())
