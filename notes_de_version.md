@@ -1,8 +1,5 @@
-# Version 1.4.15
+# Version 1.4.16
 
-- Recherche d'un ancien dossier, revue :
-  - le n° de dossier se remplit tout seul depuis le chemin de l'Excel, et chaque génération est enregistrée avec ce n° (avant, rien n'était enregistré si la case était vide) ;
-  - on peut chercher « 1039 », « 2026.1039 », « 2026-1039 » ou un mot de l'adresse (« Ladeuze ») ; case vide = toutes les missions ;
-  - si le n° n'est pas dans l'historique, le programme va voir directement dans le dossier 2026.NNNN de la Dropbox et y retrouve les rapports déjà générés ;
-  - bouton « Ajouter des dossiers existants… » : parcourt un dossier (un 2026.NNNN, une tranche ou tout « Dossiers DEF ») et ajoute toutes les missions PL trouvées ;
-  - double-clic sur une ligne : ouvre le dossier des rapports.
+- Entrées : dans « Plusieurs dossiers… », nouvelle ligne « Ou les n° à faire » : tapez par exemple « 3729 3484 3536 » puis Entrée. Chaque dossier est retrouvé directement dans la Dropbox et ajouté à la liste, puis « Lancer le traitement de la liste » les clôture l'un après l'autre. Le programme dit pour chaque n° écarté pourquoi (introuvable, déjà finalisé, autres initiales, pas une entrée).
+- Entrées et sorties : nouvelle case « N° » en haut de l'onglet pour ouvrir un seul dossier (« 3729 » puis Entrée), sans « Parcourir… ».
+- L'emplacement des dossiers DEF est retenu automatiquement (Dropbox du domicile, ou R:\ au bureau). S'il n'est pas trouvé, ouvrez une fois un dossier avec « Parcourir… ».
