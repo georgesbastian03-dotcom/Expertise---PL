@@ -4,6 +4,7 @@ permis de location, onglets « État des lieux — entrée » et « — sortie �
 (voir gui_etats.py) et « Expertises » (voir gui_expertise.py).
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -293,7 +294,7 @@ class PermisLocationTab(ttk.Frame):
             frame,
             text=(
                 "Facultatif, mais utile pour retrouver cette mission dans 5 ans lors du "
-                "renouvellement du permis (le numéro est saisi ici, il n'est pas lu dans l'Excel)."
+                "renouvellement du permis. Rempli automatiquement depuis le chemin de l'Excel."
             ),
             foreground="#5c6570",
             wraplength=640,
@@ -304,7 +305,7 @@ class PermisLocationTab(ttk.Frame):
         initial = self.dossier_var.get().strip()
         win = tk.Toplevel(self)
         win.title("Rechercher un ancien dossier")
-        win.geometry("620x380")
+        win.geometry("760x420")
         win.transient(self)
 
         top = ttk.Frame(win, padding=10)
@@ -315,8 +316,10 @@ class PermisLocationTab(ttk.Frame):
 
         result_frame = ttk.Frame(win, padding=(10, 0))
         result_frame.pack(fill="both", expand=True)
-        columns = ("date", "annexe", "adresses")
+        columns = ("num", "date", "annexe", "adresses")
         tree = ttk.Treeview(result_frame, columns=columns, show="headings", height=8)
+        tree.heading("num", text="N° dossier")
+        tree.column("num", width=90, anchor="center")
         tree.heading("date", text="Date de génération")
         tree.heading("annexe", text="Annexe")
         tree.heading("adresses", text="Adresse(s)")
@@ -327,20 +330,70 @@ class PermisLocationTab(ttk.Frame):
 
         matches_holder = {"list": []}
 
-        def do_search():
-            matches = history.find_by_dossier(search_var.get())
+        def fill(matches):
             matches_holder["list"] = matches
             tree.delete(*tree.get_children())
             for e in matches:
                 date_txt = str(e.get("date_generation", ""))[:16].replace("T", " ")
                 tree.insert(
                     "", "end",
-                    values=(date_txt, e.get("annexe", ""), ", ".join(e.get("adresses") or [])),
+                    values=(e.get("dossier", ""), date_txt, e.get("annexe", ""), ", ".join(e.get("adresses") or [])),
                 )
-            if not matches:
-                messagebox.showinfo("Recherche", "Aucun dossier trouvé avec ce numéro.", parent=win)
+
+        def do_search(quiet=False):
+            q = search_var.get().strip()
+            matches = history.find(q)
+            if not matches and q and re.search(r"\d{4}", q):
+                # Pas dans l'historique : on cherche le dossier dans la
+                # Dropbox (à partir des derniers Excel ouverts) et on
+                # l'ajoute à l'historique s'il contient des rapports.
+                num = history.normalize(q)
+                if "." not in num:
+                    num = f"{datetime.now().year}.{num}"
+                hints = [self.cfg.get("last_excel_dir"), self.excel_path or ""]
+                hints += [e.get("output_folder") for e in history.load_history()[-20:]]
+                win.config(cursor="watch")
+                win.update_idletasks()
+                try:
+                    for folder in history.dossier_folder_candidates(num, [h for h in hints if h]):
+                        history.scan_folder(folder)
+                finally:
+                    win.config(cursor="")
+                matches = history.find(q)
+            fill(matches)
+            if not matches and not quiet:
+                messagebox.showinfo(
+                    "Recherche",
+                    "Aucun rapport trouvé pour cette recherche.\n\nVous pouvez tout de même ajouter un dossier "
+                    "existant avec « Ajouter des dossiers existants… ».",
+                    parent=win,
+                )
+
+        def import_folder():
+            folder = filedialog.askdirectory(
+                title="Dossier à parcourir (un dossier 2026.NNNN, une tranche ou tout « Dossiers DEF »)",
+                initialdir=self.cfg.get("last_excel_dir") or os.path.expanduser("~"),
+                parent=win,
+            )
+            if not folder:
+                return
+            win.config(cursor="watch")
+            win.update_idletasks()
+            try:
+                n = history.scan_folder(folder, max_depth=6)
+            finally:
+                win.config(cursor="")
+            messagebox.showinfo("Dossiers existants", f"{n} mission(s) ajoutée(s) à l'historique.", parent=win)
+            do_search(quiet=True)
 
         ttk.Button(top, text="Rechercher", command=do_search).pack(side="left")
+        ttk.Button(top, text="Ajouter des dossiers existants…", command=import_folder).pack(side="left", padx=(8, 0))
+        ttk.Label(
+            win,
+            text="N° (1039 ou 2026.1039) ou un mot de l'adresse (Ladeuze). Vide : toutes les missions.",
+            foreground="#5c6570",
+            padding=(10, 0),
+        ).pack(anchor="w")
 
         def get_selected():
             sel = tree.selection()
@@ -443,8 +496,8 @@ class PermisLocationTab(ttk.Frame):
             command=reuse_mission,
         ).pack(side="left", padx=(8, 0))
 
-        if initial:
-            do_search()
+        tree.bind("<Double-1>", lambda _e: open_reports_folder())
+        do_search(quiet=not initial)
 
     # ---- Fichier Excel de mission ---------------------------------------
     def _build_excel_row(self):
@@ -498,6 +551,10 @@ class PermisLocationTab(ttk.Frame):
 
         self.excel_path = path
         self.mission = (fmt, units, m, unmatched, ignored, extra_scalars)
+        if not self.dossier_var.get().strip():
+            num = generator.dossier_number("", path)
+            if re.fullmatch(r"20\d\d\.\d{4}", num or ""):
+                self.dossier_var.set(num)
         self._render_preview()
 
     # ---- Plans à joindre ----------------------------------------------------
@@ -948,7 +1005,8 @@ class PermisLocationTab(ttk.Frame):
 
         # Historique (uniquement si un n° de dossier a été saisi) : permet de
         # retrouver cette mission dans 5 ans lors du renouvellement.
-        history.add_entry(dossier, annexe, fmt, self.excel_path, output_folder, adresses)
+        history.add_entry(generator.dossier_number(dossier, self.excel_path or "", output_folder),
+                          annexe, fmt, self.excel_path, output_folder, adresses)
         errors = [r for r in results if r["error"]]
         ok = [r for r in results if not r["error"]]
         unknown_tags = set()

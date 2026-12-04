@@ -1,4 +1,8 @@
-# Version 1.4.14
+# Version 1.4.15
 
-- Permis de location : une seule date de clôture, la même pour les rapports et les attestations 2A. La date reprise est celle de la ligne du logement dans l'Excel ; si cette case est vide, c'est la date de clôture du tableau qui est prise (la première remplie), au lieu de laisser « Date : » vide.
-- Hauteur d'allège : quand la case de l'Excel contient du texte (« GC T OK », « - », « 0,55 - OK garde-corps »), le « m » du gabarit n'est plus ajouté derrière.
+- Recherche d'un ancien dossier, revue :
+  - le n° de dossier se remplit tout seul depuis le chemin de l'Excel, et chaque génération est enregistrée avec ce n° (avant, rien n'était enregistré si la case était vide) ;
+  - on peut chercher « 1039 », « 2026.1039 », « 2026-1039 » ou un mot de l'adresse (« Ladeuze ») ; case vide = toutes les missions ;
+  - si le n° n'est pas dans l'historique, le programme va voir directement dans le dossier 2026.NNNN de la Dropbox et y retrouve les rapports déjà générés ;
+  - bouton « Ajouter des dossiers existants… » : parcourt un dossier (un 2026.NNNN, une tranche ou tout « Dossiers DEF ») et ajoute toutes les missions PL trouvées ;
+  - double-clic sur une ligne : ouvre le dossier des rapports.
