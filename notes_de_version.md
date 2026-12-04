@@ -1,5 +1,4 @@
-# Version 1.4.16
+# Version 1.4.17
 
-- Entrées : dans « Plusieurs dossiers… », nouvelle ligne « Ou les n° à faire » : tapez par exemple « 3729 3484 3536 » puis Entrée. Chaque dossier est retrouvé directement dans la Dropbox et ajouté à la liste, puis « Lancer le traitement de la liste » les clôture l'un après l'autre. Le programme dit pour chaque n° écarté pourquoi (introuvable, déjà finalisé, autres initiales, pas une entrée).
-- Entrées et sorties : nouvelle case « N° » en haut de l'onglet pour ouvrir un seul dossier (« 3729 » puis Entrée), sans « Parcourir… ».
-- L'emplacement des dossiers DEF est retenu automatiquement (Dropbox du domicile, ou R:\ au bureau). S'il n'est pas trouvé, ouvrez une fois un dossier avec « Parcourir… ».
+- Entrées : dans la case « N° » en haut de l'onglet, tapez plusieurs numéros (« 1056, 1423, 1256, 1789, 1357 ») puis Entrée ou « Ouvrir / lancer » : les dossiers sont retrouvés dans la Dropbox et clôturés automatiquement l'un après l'autre, sans autre question. Un seul numéro ouvre le dossier comme avant.
+- Même chose dans « Plusieurs dossiers… » : bouton « Lancer ces dossiers » (ou Entrée) à côté de la ligne des n°.

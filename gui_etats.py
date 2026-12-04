@@ -165,17 +165,18 @@ def find_folder_by_number(parent, cfg, save_cfg, text):
     return choice.get("p")
 
 
-def number_row(parent, row, on_open):
+def number_row(parent, row, on_open, width=12, hint="(ex. 3729 : trouvé directement dans la Dropbox)",
+               button="Ouvrir ce dossier"):
     """« N° : [3729] [Ouvrir] » ; Entrée lance aussi l'ouverture."""
     g = ttk.Frame(parent)
     g.grid(row=row, column=0, columnspan=4, sticky="w", pady=(0, 6))
     ttk.Label(g, text="N° :").pack(side="left")
     var = tk.StringVar()
-    e = ttk.Entry(g, textvariable=var, width=12)
+    e = ttk.Entry(g, textvariable=var, width=width)
     e.pack(side="left", padx=6)
     e.bind("<Return>", lambda _e: on_open(var.get()))
-    ttk.Button(g, text="Ouvrir ce dossier", command=lambda: on_open(var.get())).pack(side="left")
-    ttk.Label(g, text="(ex. 3729 : trouvé directement dans la Dropbox)", foreground=GREY).pack(side="left", padx=6)
+    ttk.Button(g, text=button, command=lambda: on_open(var.get())).pack(side="left")
+    ttk.Label(g, text=hint, foreground=GREY).pack(side="left", padx=6)
     return var
 
 
@@ -965,7 +966,8 @@ class EntreeTab(ttk.Frame):
 
         f = section(R, "1. Dossier")
         f.columnconfigure(1, weight=1)
-        number_row(f, 0, self._open_number)
+        number_row(f, 0, self._open_number, width=36, button="Ouvrir / lancer",
+                   hint="1 n° : ouvre le dossier • plusieurs (1056, 1423, 1256) : les clôture l'un après l'autre")
         self.folder_var = tk.StringVar()
         ttk.Label(f, text="Dossier du n° :").grid(row=1, column=0, sticky="w")
         ttk.Entry(f, textvariable=self.folder_var).grid(row=1, column=1, sticky="we", padx=6)
@@ -1058,6 +1060,11 @@ class EntreeTab(ttk.Frame):
 
     # -- dossier -------------------------------------------------------------
     def _open_number(self, text):
+        nums = [n for n in re.split(r"[\s,;/+]+", (text or "").strip()) if n]
+        if len(nums) > 1:
+            # Plusieurs n° : clôture en lot, lancée directement.
+            EntreeBatchWindow(self, self.cfg, self.save_cfg, numbers=" ".join(nums), autorun=True)
+            return
         folder = find_folder_by_number(self, self.cfg, self.save_cfg, text)
         if folder:
             self._use_folder(folder)
@@ -1525,7 +1532,7 @@ class EntreeBatchWindow(tk.Toplevel):
     """Plusieurs dossiers d'entrée d'un coup : on lance avant de partir,
     les Word sont prêts à la vérification en rentrant."""
 
-    def __init__(self, parent, cfg, save_cfg):
+    def __init__(self, parent, cfg, save_cfg, numbers="", autorun=False):
         super().__init__(parent)
         self.title("Entrées — plusieurs dossiers")
         self.geometry("1000x720")
@@ -1559,8 +1566,9 @@ class EntreeBatchWindow(tk.Toplevel):
         self.nums_var = tk.StringVar()
         ne = ttk.Entry(nrow, textvariable=self.nums_var)
         ne.pack(side="left", fill="x", expand=True, padx=6)
-        ne.bind("<Return>", lambda _e: self._add_numbers())
-        ttk.Button(nrow, text="Ajouter à la liste", command=self._add_numbers).pack(side="left")
+        ne.bind("<Return>", lambda _e: self._add_numbers(run=True))
+        ttk.Button(nrow, text="Lancer ces dossiers", command=lambda: self._add_numbers(run=True)).pack(side="left")
+        ttk.Button(nrow, text="Ajouter à la liste", command=self._add_numbers).pack(side="left", padx=(6, 0))
         ttk.Label(frm, foreground=GREY, text="ex. « 3729 3484 3536 » ou « 3729, 3484 » : chaque dossier est retrouvé "
                   "directement dans la Dropbox.").pack(anchor="w")
         cols = ("dossier", "photos", "statut")
@@ -1589,6 +1597,9 @@ class EntreeBatchWindow(tk.Toplevel):
         self.report.pack(fill="both", expand=True, pady=(6, 0))
         self.protocol("WM_DELETE_WINDOW", self._close)
         self._tick()
+        if numbers:
+            self.nums_var.set(numbers)
+            self.after(200, lambda: self._add_numbers(run=autorun))
 
     def _tick(self):
         if self._pmsg is not None:
@@ -1632,7 +1643,7 @@ class EntreeBatchWindow(tk.Toplevel):
         run_async(self, lambda: ee.find_pending(parent, initiales=ini, skipped=skipped), done,
                   lambda e: messagebox.showerror("Recherche", str(e), parent=self))
 
-    def _add_numbers(self):
+    def _add_numbers(self, run=False):
         nums = [n for n in re.split(r"[\s,;/+]+", self.nums_var.get().strip()) if n]
         if not nums:
             return
@@ -1674,6 +1685,8 @@ class EntreeBatchWindow(tk.Toplevel):
             self.nums_var.set("")
             self.status.set(f"{len(new)} dossier(s) ajouté(s) à la liste."
                             + (("  " + " • ".join(notes)) if notes else ""))
+            if run and self.jobs:
+                self._run(confirm=False)
 
         run_async(self, work, done, lambda e: messagebox.showerror("Recherche", str(e), parent=self))
 
@@ -1725,10 +1738,10 @@ class EntreeBatchWindow(tk.Toplevel):
         self._stop = True
         self.status.set("Arrêt demandé : le dossier en cours se termine normalement.")
 
-    def _run(self):
+    def _run(self, confirm=True):
         if not self.jobs or self.running:
             return
-        if not messagebox.askyesno("Lancer", f"Traiter {len(self.jobs)} dossier(s) maintenant ?\n\n"
+        if confirm and not messagebox.askyesno("Lancer", f"Traiter {len(self.jobs)} dossier(s) maintenant ?\n\n"
                                    "Chaque Word est sauvegardé hors Dropbox avant d'être finalisé.", parent=self):
             return
         ensure_signature(self)
