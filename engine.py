@@ -397,6 +397,16 @@ def menages_personnes_collectif(unit, m):
     return menages, personnes
 
 
+def with_metre_unit(v: str) -> str:
+    """Le gabarit imprime « m » après la hauteur d'allège : si la cellule
+    contient du texte (« GC T OK », « - », « 0,55 - OK garde-corps »), ce
+    « m » est retiré (GB 04/12/2026)."""
+    if v and not re.fullmatch(r"\s*\d+(?:[.,]\d+)?\s*", v):
+        from docx_fill import METRE_MARK
+        return v + METRE_MARK
+    return v
+
+
 def first_filled(rows, m, field) -> str:
     """Première valeur remplie de la colonne sur ces lignes (« » si aucune)."""
     for r in rows:
@@ -464,7 +474,17 @@ def build_units_collectif(rows, m, header_row_index=0):
             i = j
         else:
             i += 1
+    _set_cloture_lot(units, data_rows, m)
     return units
+
+
+def _set_cloture_lot(units, data_rows, m):
+    """Date de clôture du lot : la première remplie dans l'Excel. Elle sert
+    quand la ligne d'un logement n'en a pas (GB 04/12/2026 : une seule date
+    de clôture, la même pour les rapports et les attestations)."""
+    lot = first_filled(data_rows, m, "dateCloture")
+    for u in units:
+        u["cloture_lot"] = lot
 
 
 def _is_identification_row(row, m) -> bool:
@@ -489,6 +509,7 @@ def build_units_individuel(rows, m, header_row_index=0):
         v = cell(row, m, "typeLogement")
         if not is_empty(v) and str(v).strip() and not _is_identification_row(row, m):
             units.append({"format": "individuel", "row": row})
+    _set_cloture_lot(units, [u["row"] for u in units], m)
     return units
 
 
@@ -552,7 +573,7 @@ def build_data_spec_collectif(unit, m, extra_scalars=None):
     localite = str(cell(row, m, "localite") or "").strip()
     date_passage_val = dates_passage([row] + chambres, m)
     # Date de clôture : ligne Commu, sinon la première chambre où elle est remplie.
-    date_cloture_val = first_filled([row] + chambres, m, "dateCloture")
+    date_cloture_val = first_filled([row] + chambres, m, "dateCloture") or unit.get("cloture_lot", "")
     unit_bte_val = str(cell(row, m, "bte")).strip() if cell(row, m, "bte") is not None else ""
 
     scalars = {
@@ -679,7 +700,7 @@ def build_data_spec_individuel(unit, m, extra_scalars=None):
     row = unit["row"]
     localite = str(cell(row, m, "localite") or "").strip()
     date_passage_val = dates_passage([row], m)
-    date_cloture_val = format_val(cell(row, m, "dateCloture"))
+    date_cloture_val = format_val(cell(row, m, "dateCloture")) or unit.get("cloture_lot", "")
     surf_studio_val = format_val(cell(row, m, "surfStudio"))
     scalars = {
         "Adresse": str(cell(row, m, "adresse") or "").strip(),
@@ -698,7 +719,7 @@ def build_data_spec_individuel(unit, m, extra_scalars=None):
         "G/C/D": str(cell(row, m, "gcd") or "").strip(),
         "HSP": format_val(cell(row, m, "hsp")),
         "Châssis m²": format_val(cell(row, m, "chassisM2")),
-        "Hauteur d'allège": format_val(cell(row, m, "hauteurAllege")),
+        "Hauteur d'allège": with_metre_unit(format_val(cell(row, m, "hauteurAllege"))),
         "Détect": str(cell(row, m, "detect") or "").strip(),
         "Rem ventilation": str(cell(row, m, "remVent") or "").strip(),
         "Rem Humidité": str(cell(row, m, "remHum") or "").strip(),

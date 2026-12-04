@@ -142,9 +142,15 @@ UNIT_MARK = "\u2063"
 _UNIT_RE = re.compile(UNIT_MARK + r"((?:(?!</w:p>).)*?)\s?personne\(s\)", re.S)
 
 
+METRE_MARK = "\u2064"
+# Après la marque : seulement des balises XML ou des espaces, puis « m » seul.
+_METRE_RE = re.compile(METRE_MARK + r"((?:\s|<[^>]+>)*?)\s?m(?![\w²³])")
+
+
 def drop_unit_after_marker(xml: str) -> str:
     xml = _UNIT_RE.sub(lambda mt: mt.group(1), xml)
-    return xml.replace(UNIT_MARK, "")
+    xml = _METRE_RE.sub(lambda mt: mt.group(1), xml)
+    return xml.replace(UNIT_MARK, "").replace(METRE_MARK, "")
 
 
 TRAVAUX_TAG = "Travaux_realises"
