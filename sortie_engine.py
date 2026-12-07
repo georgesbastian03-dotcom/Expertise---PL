@@ -58,9 +58,9 @@ CLES_LABELS = {
 # Tarifs HTVA (décisions GB du 31/10/2026 : mazout 250 €, gaz 200 €,
 # nettoyage en régie 40 €/h — voir degats-locatifs/grille-prix-degats-2026.md)
 TARIFS_CLES = {"copies": 15, "cyl_std": 135, "cyl_secu": 340, "detecteurs": 30}
-# Entretiens : montants des listes (grille section G), plus ceux des anciens Excel.
-TARIFS_ENTRETIEN = {"boiler": 150, "ramonage": 100, "chauffage": 250, "chauffage_gaz": 200, "adoucisseur": 145,
-                    "alarme": 195, "ventilation": 220, "fosse": 155}
+# Entretiens HTVA : grille section G (GB 07/12/2026 : adoucisseur 180, alarme 200, double flux 250 hors filtres ; boiler = chauffe-eau électrique 150).
+TARIFS_ENTRETIEN = {"boiler": 150, "ramonage": 100, "chauffage": 250, "chauffage_gaz": 200, "adoucisseur": 180,
+                    "alarme": 200, "ventilation": 250, "fosse": 155}
 PU_NETTOYAGE = 40
 LIGNE_CHAUFFAGE = 54
 NETTOYAGE_ROWS = list(range(61, 67))       # 6 lignes
