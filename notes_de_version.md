@@ -1,4 +1,3 @@
-# Version 1.4.19
+# Version 1.4.20
 
-- Permis de location : les attestations 2A et les rapports sont maintenant SIGNÉS. L'image de votre signature (gardée sur ce PC, menu Aide → Ma signature…) est placée sous « Signature de l'enquêteur : ».
-- Si aucune signature n'est enregistrée sur le PC, le programme la demande avant la génération, et le message de fin signale tout document resté non signé.
+- Signature des PL placée exactement comme sur vos attestations signées : dans l'attestation 2A, petite image (3,4 × 1,7 cm) posée sur la ligne « Signature de l'enquêteur : », sans ajouter de hauteur : l'attestation reste sur 1 page dans Word. Dans les rapports, signature 4,5 × 2,25 cm sous le libellé, comme les rapports déjà signés.

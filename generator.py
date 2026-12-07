@@ -91,11 +91,40 @@ def attestation_name(unit, m, dossier, initiales="GB", kind="Attestation PL"):
     return re.sub(r'[\\/:*?"<>|]+', "-", re.sub(r"\s+", " ", name)).strip()
 
 
-def add_signature(docx_path, sig_path=None):
-    """Signature de l'expert sous « Signature de l'enquêteur : » (rapports
-    et attestations PL, GB 07/12/2026 : attestations envoyées non signées).
-    L'image reste sur le PC (menu Aide → Ma signature…), jamais dans le
-    dépôt. Retourne True si la signature a été placée."""
+def _anchor_signature(run, inline):
+    """Transforme l'image en ligne en image flottante derrière le texte, comme
+    sur les attestations signées à la main (14 cm du bord de colonne,
+    0,6 cm au-dessus de la ligne, 3,4 × 1,7 cm) : aucune hauteur ajoutée,
+    l'attestation reste sur 1 page."""
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    cx, cy = 1224000, 612000
+    graphic = inline.find("{http://schemas.openxmlformats.org/drawingml/2006/main}graphic")
+    for ext in graphic.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}ext"):
+        ext.set("cx", str(cx))
+        ext.set("cy", str(cy))
+    docpr = inline.find("{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr")
+    anchor = parse_xml(
+        f'<wp:anchor {nsdecls("wp")} distT="0" distB="0" distL="0" distR="0" simplePos="0" '
+        'relativeHeight="251659264" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">'
+        '<wp:simplePos x="0" y="0"/>'
+        '<wp:positionH relativeFrom="column"><wp:posOffset>5040000</wp:posOffset></wp:positionH>'
+        '<wp:positionV relativeFrom="paragraph"><wp:posOffset>-216000</wp:posOffset></wp:positionV>'
+        f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
+        f'<wp:docPr id="{docpr.get("id")}" name="Signature GB"/><wp:cNvGraphicFramePr/></wp:anchor>')
+    anchor.append(graphic)
+    inline.getparent().replace(inline, anchor)
+
+
+def add_signature(docx_path, sig_path=None, attestation=False):
+    """Signature de l'expert (GB 07/12/2026 : PL envoyés non signés). L'image
+    reste sur le PC (menu Aide → Ma signature…), jamais dans le dépôt.
+    - attestation 2A : image flottante sur la ligne « Signature de
+      l'enquêteur : » (comme les attestations signées par GB, 1 page) ;
+    - rapport : image en ligne 4,5 × 2,25 cm dans le 2e paragraphe sous le
+      libellé (comme les rapports signés).
+    Retourne True si le document est signé."""
     import signature
     import docx
     from docx.shared import Cm
@@ -105,33 +134,28 @@ def add_signature(docx_path, sig_path=None):
         return False
     d = docx.Document(docx_path)
     paras = d.paragraphs
-    placed = False
     for i, p in enumerate(paras):
-        t = p.text.replace("’", "'").lower()
-        if "signature de l'enqu" not in t:
+        if "signature de l'enqu" not in p.text.replace("\u2019", "'").lower():
             continue
-        if p._p.xpath(".//w:drawing"):
-            return True  # déjà signée
-        # Paragraphe vide suivant (sinon un nouveau paragraphe juste après).
-        nxt = paras[i + 1] if i + 1 < len(paras) else None
-        if nxt is not None and not nxt.text.strip() and not nxt._p.xpath(".//w:drawing"):
-            target = nxt
+        zone = paras[i:i + 3]
+        if any(q._p.xpath(".//w:drawing") for q in zone):
+            return True  # déjà signé
+        if attestation:
+            run = p.add_run()
+            run.add_picture(sig, width=Cm(3.4), height=Cm(1.7))
+            _anchor_signature(run, run._r.xpath(".//wp:inline")[0])
         else:
-            import copy
-            new_p = copy.deepcopy(p._p)
-            for child in list(new_p):
-                if child.tag != docx.oxml.ns.qn("w:pPr"):
-                    new_p.remove(child)
-            p._p.addnext(new_p)
-            target = docx.text.paragraph.Paragraph(new_p, p._parent)
-        # Même retrait que le libellé (tabulation en tête).
-        run = target.add_run("\t" if p.text.startswith("\t") else "")
-        run.add_picture(sig, height=Cm(2.2))
-        placed = True
-        break
-    if placed:
+            empties = [q for q in paras[i + 1:i + 4] if not q.text.strip()]
+            target = empties[1] if len(empties) > 1 else (empties[0] if empties else None)
+            if target is None:
+                run = p.add_run()
+                run.add_picture(sig, width=Cm(3.4), height=Cm(1.7))
+                _anchor_signature(run, run._r.xpath(".//wp:inline")[0])
+            else:
+                target.add_run("\t" if p.text.startswith("\t") else "").add_picture(sig, width=Cm(4.5), height=Cm(2.25))
         d.save(docx_path)
-    return placed
+        return True
+    return False
 
 
 def _free_path(path):
@@ -387,7 +411,7 @@ def _make_attestation(entry, unit, m, gabarits_folder, output_folder, export_pdf
         scalars, positional = engine.build_data_spec_attestation(unit, m, extra_scalars)
         path = _free_path(os.path.join(output_folder, attestation_name(unit, m, dossier, initiales) + ".docx"))
         entry["attest_unknown"] = docx_fill.fill_docx(tpl, _lp(path), scalars, positional)
-        entry["attest_signed"] = add_signature(_lp(path))
+        entry["attest_signed"] = add_signature(_lp(path), attestation=True)
         entry["attest_docx"] = path
     except Exception as exc:  # noqa: BLE001
         entry["attest_error"] = str(exc)
