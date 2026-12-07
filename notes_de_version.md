@@ -1,4 +1,4 @@
-# Version 1.4.17
+# Version 1.4.18
 
-- Entrées : dans la case « N° » en haut de l'onglet, tapez plusieurs numéros (« 1056, 1423, 1256, 1789, 1357 ») puis Entrée ou « Ouvrir / lancer » : les dossiers sont retrouvés dans la Dropbox et clôturés automatiquement l'un après l'autre, sans autre question. Un seul numéro ouvre le dossier comme avant.
-- Même chose dans « Plusieurs dossiers… » : bouton « Lancer ces dossiers » (ou Entrée) à côté de la ligne des n°.
+- Sorties : montants d'entretien mis à jour (grille du 07/12/2026, HTVA) : adoucisseur 180 €, alarme 200 €, ventilation double flux 250 € (hors filtres). Inchangés : boiler (chauffe-eau électrique) 150 €, ramonage 100 €, chaudière gaz 200 €, chaudière mazout 250 €.
+- Les autres entretiens de la grille (PAC 285/300 €, chaudière pellets 275 €, poêle pellets 200 €, chauffe-eau gaz 180 €, convecteur gaz 125 €) se saisissent comme « autre poste ».
