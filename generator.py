@@ -91,6 +91,49 @@ def attestation_name(unit, m, dossier, initiales="GB", kind="Attestation PL"):
     return re.sub(r'[\\/:*?"<>|]+', "-", re.sub(r"\s+", " ", name)).strip()
 
 
+def add_signature(docx_path, sig_path=None):
+    """Signature de l'expert sous « Signature de l'enquêteur : » (rapports
+    et attestations PL, GB 07/12/2026 : attestations envoyées non signées).
+    L'image reste sur le PC (menu Aide → Ma signature…), jamais dans le
+    dépôt. Retourne True si la signature a été placée."""
+    import signature
+    import docx
+    from docx.shared import Cm
+
+    sig = sig_path or signature.signature_path()
+    if not sig or not os.path.exists(sig):
+        return False
+    d = docx.Document(docx_path)
+    paras = d.paragraphs
+    placed = False
+    for i, p in enumerate(paras):
+        t = p.text.replace("’", "'").lower()
+        if "signature de l'enqu" not in t:
+            continue
+        if p._p.xpath(".//w:drawing"):
+            return True  # déjà signée
+        # Paragraphe vide suivant (sinon un nouveau paragraphe juste après).
+        nxt = paras[i + 1] if i + 1 < len(paras) else None
+        if nxt is not None and not nxt.text.strip() and not nxt._p.xpath(".//w:drawing"):
+            target = nxt
+        else:
+            import copy
+            new_p = copy.deepcopy(p._p)
+            for child in list(new_p):
+                if child.tag != docx.oxml.ns.qn("w:pPr"):
+                    new_p.remove(child)
+            p._p.addnext(new_p)
+            target = docx.text.paragraph.Paragraph(new_p, p._parent)
+        # Même retrait que le libellé (tabulation en tête).
+        run = target.add_run("\t" if p.text.startswith("\t") else "")
+        run.add_picture(sig, height=Cm(2.2))
+        placed = True
+        break
+    if placed:
+        d.save(docx_path)
+    return placed
+
+
 def _free_path(path):
     """Ne remplace jamais une attestation existante : « … v2.docx », « … v3 »…"""
     if not os.path.exists(_lp(path)):
@@ -300,6 +343,7 @@ def generate_reports(
         docx_path = os.path.join(output_folder, label["file_base"] + ".docx")
         try:
             unknown_tags = docx_fill.fill_docx(template_path, _lp(docx_path), scalars, positional)
+            entry["signed"] = add_signature(_lp(docx_path))
             entry["docx_path"] = docx_path
             entry["unknown_tags"] = unknown_tags
         except Exception as exc:  # noqa: BLE001
@@ -343,6 +387,7 @@ def _make_attestation(entry, unit, m, gabarits_folder, output_folder, export_pdf
         scalars, positional = engine.build_data_spec_attestation(unit, m, extra_scalars)
         path = _free_path(os.path.join(output_folder, attestation_name(unit, m, dossier, initiales) + ".docx"))
         entry["attest_unknown"] = docx_fill.fill_docx(tpl, _lp(path), scalars, positional)
+        entry["attest_signed"] = add_signature(_lp(path))
         entry["attest_docx"] = path
     except Exception as exc:  # noqa: BLE001
         entry["attest_error"] = str(exc)

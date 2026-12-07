@@ -940,6 +940,7 @@ class PermisLocationTab(ttk.Frame):
             return
 
         dossier = self.dossier_var.get().strip()
+        gui_etats.ensure_signature(self)
         self.generate_btn.config(state="disabled")
         self.stop_event = threading.Event()
         self.stop_btn.config(state="normal")
@@ -1040,6 +1041,12 @@ class PermisLocationTab(ttk.Frame):
                 msg_lines.append(f"- Attestation {r['file_base']} : {r['attest_error']}")
             if len(a_err) > 5:
                 msg_lines.append(f"... et {len(a_err) - 5} autre(s) erreur(s) d'attestation.")
+        unsigned = [r for r in results if r.get("attest_docx") and not r.get("attest_signed")]
+        unsigned += [r for r in results if r.get("docx_path") and r.get("signed") is False]
+        if unsigned:
+            msg_lines.append(
+                f"\n⚠ {len(unsigned)} document(s) NON SIGNÉ(S) : aucune image de signature sur ce PC (menu Aide → "
+                "Ma signature…) ou ligne « Signature de l'enquêteur : » absente du gabarit.")
         if errors:
             msg_lines.append("\nErreurs :")
             for e in errors[:10]:
