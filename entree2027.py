@@ -839,6 +839,19 @@ def controle_dossier(folder, docx_path, inv, items, doc_results=None):
     out = []
     om = [d for d, n in zip(docs, noms) if re.search(r"\bOM\b|ORDRE DE MISSION", n)]
     out.append(("OM", bool(om), ", ".join(om) or "aucun fichier « OM » / « Ordre de mission »"))
+    # OM signé renvoyé par une partie (photo / scan) : lu par OCR si
+    # Tesseract est installé, sinon à lire à l'écran.
+    om_img = [d for d in om if os.path.splitext(d)[1].lower() in (".jpg", ".jpeg", ".png", ".heic")]
+    if om_img:
+        lus, non_lus = [], []
+        for d in om_img:
+            r = next((r for p, r in (doc_results or {}).items() if os.path.basename(p) == d), None)
+            (lus if r and r.get("source") == "ocr" else non_lus).append(d)
+        det = (("lu : " + ", ".join(lus)) if lus else "") + (
+            ("; " if lus and non_lus else "") + ("NON lu (Tesseract absent) : " + ", ".join(non_lus)
+                                                + " — vérifiez nom, C/O et adresse à l'écran (« Voir »)")
+            if non_lus else "")
+        out.append(("OM signé (photo)", True if not non_lus else None, det))
     bail = [d for d in docs if ee.is_bail_name(d)]
     bail_img = [f for f in tous if ee.is_bail_name(f) and os.path.splitext(f)[1].lower() in (".JPG", ".JPEG", ".PNG", ".HEIC")]
     out.append(("Bail (PDF ou photo)", bool(bail or bail_img),
@@ -855,14 +868,16 @@ def controle_dossier(folder, docx_path, inv, items, doc_results=None):
                                                                      " — domicile absent")
         # OM du bailleur ET OM du locataire (GB 11/12/2026, 1455) : ce que
         # chaque OM donne pour sa partie est rappelé à côté.
-        cle = "BAILLEUR" if key == "bailleur" else "LOCATAIRE"
+        # Chaque OM de la partie (PDF du bureau ET OM signé renvoyé en photo,
+        # GB 11/12/2026, 1455) est rappelé à côté.
         for p, r in (doc_results or {}).items():
-            if cle in ee._norm(os.path.basename(p)) and re.search(r"\bOM\b|ORDRE", ee._norm(os.path.basename(p))):
-                ch = om_champs(r.get("text_pages"))
-                if ch:
-                    detail += f" — OM {cle.lower()} : " + ", ".join(ch[:6])[:120]
-                    if not dom and not vide:
-                        ok = None  # domicile à reprendre de l'OM
+            if not re.search(r"\bOM\b|ORDRE", ee._norm(os.path.basename(p))):
+                continue
+            res = om_resume(r.get("text_pages"))
+            if res and _om_partie(p, res, parties) == key:
+                detail += f" — {os.path.basename(p)} : " + ", ".join(res[:6])[:120]
+                if not dom and not vide:
+                    ok = None  # domicile à reprendre de l'OM
         out.append((lab, ok, detail))
     act = [it for it in items if it.get("role") != "exclure"]
     n_cles = sum(1 for it in act if it.get("role") == "cles")
@@ -921,7 +936,9 @@ def find_administrateur(text_pages):
         # OM du bureau : le texte imprimé parle du Bureau Nicolaï « représenté
         # par son administrateur Monsieur Michaël Nicolaï » (GB 11/12/2026 :
         # faux et dangereux) → seuls les champs remplis du formulaire comptent.
-        if ee.FORM_FIELDS_MARK in t:
+        if ee.OCR_MARK in t:
+            pass  # OM signé photographié : tout est lu, noms du bureau écartés
+        elif ee.FORM_FIELDS_MARK in t:
             t = t.split(ee.FORM_FIELDS_MARK, 1)[1]
         elif any(mk in t for mk in ee._FORM_MARKERS):
             continue
@@ -940,6 +957,45 @@ def _is_bureau(nom, texte, pos):
         return True
     avant = ee._norm(texte[max(0, pos - 160):pos])
     return "BUREAU D'EXPERTISES" in avant or "NICOLAI" in avant
+
+
+_SOUSSIGNE_RE = re.compile(r"soussign\S*\s*:?\s*(.+)", re.I)
+_ADRESSE_RE = re.compile(r"^\s*Adresse\s*:?\s*(.+)", re.I | re.M)
+
+
+def om_resume(text_pages):
+    """Ce qu'un OM indique pour sa partie : champs remplis (PDF formulaire)
+    ou lignes « Le(s) soussigné(s) » / « Adresse » lues par OCR (photo de
+    l'OM signé)."""
+    ch = om_champs(text_pages)
+    if ch:
+        return ch
+    t = "\n".join(x for x in (text_pages or []) if ee.OCR_MARK in (x or ""))
+    out = []
+    for rx in (_SOUSSIGNE_RE, _ADRESSE_RE):
+        m = rx.search(t)
+        if m:
+            v = re.sub(r"[_.…]{2,}|(?<=\s)\.(?=\d)", " ", m.group(1))
+            v = re.sub(r"\s+", " ", v).strip(" :,.")
+            if v:
+                out.append(v)
+    return out
+
+
+def _om_partie(path, resume, parties):
+    """« bailleur » / « locataire » / None : d'après le nom du fichier
+    (OM Bailleur, OM prop…) ou le nom du soussigné."""
+    n = ee._norm(os.path.basename(path))
+    if re.search(r"BAILLEUR|PROP", n):
+        return "bailleur"
+    if re.search(r"LOCATAIRE|PRENEUR", n):
+        return "locataire"
+    txt = ee._norm(" ".join(resume[:1]))
+    for key in ("bailleur", "locataire"):
+        mots = [w for w in ee._norm(parties.get(key) or "").replace(".", " ").split() if len(w) > 3]
+        if mots and any(w in txt for w in mots):
+            return key
+    return None
 
 
 def om_champs(text_pages):

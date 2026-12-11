@@ -1,4 +1,4 @@
-# Version 1.4.25
+# Version 1.4.26
 
-- Entrées : l'administrateur (C/O) n'est plus jamais pris dans le texte imprimé de l'OM du bureau (« représenté par son administrateur Monsieur Michaël Nicolaï »). Seuls les champs remplis de l'OM, ou le texte du bail, sont lus, et les noms du bureau et de ses experts sont toujours exclus.
-- Les deux OM (bailleur et locataire) sont lus. Leurs champs remplis s'affichent sous « Lire le bail / l'OM ». Dans « Contrôle du dossier », chaque partie rappelle ce que son OM indique (nom, adresse), et un ⚠ s'affiche quand le domicile manque dans le Word mais figure dans l'OM.
+- Entrées : l'OM signé renvoyé par une partie (photo ou scan, ex. « ordre de mission.jpg ») est pris en compte. Si Tesseract est installé (gratuit, sur le PC), il est lu automatiquement : nom du soussigné, C/O (administrateur) et adresse. Les noms du bureau sont toujours écartés.
+- Contrôle du dossier : nouvelle ligne « OM signé (photo) ». ☑ quand il a été lu, ⚠ quand il n'a pas pu l'être (Tesseract absent), avec un rappel de le vérifier à l'écran. Pour chaque partie, le contrôle rappelle ce que disent tous ses OM (PDF du bureau et OM signé).

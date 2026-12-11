@@ -1334,7 +1334,9 @@ class EntreeTab(ttk.Frame):
             return
 
         def work():
-            return {p: ee.read_document(p, use_ocr=False) for p in paths}
+            # OCR (Tesseract, gratuit et local) seulement pour les photos /
+            # scans d'OM ou de bail, 2 pages au plus, pour rester rapide.
+            return {p: ee.read_document(p, use_ocr=True, max_ocr_pages=2) for p in paths}
 
         def done(results):
             self.doc_results = results
@@ -1415,9 +1417,9 @@ class EntreeTab(ttk.Frame):
             if r["mrz_names"]:
                 lines.append("   Noms des cartes d'identité : " + " ; ".join(r["mrz_names"]))
                 all_names += [n for n in r["mrz_names"] if n not in all_names]
-            champs = e27.om_champs(r.get("text_pages"))
+            champs = e27.om_resume(r.get("text_pages"))
             if champs:
-                lines.append("   Champs remplis : " + " | ".join(champs[:12]))
+                lines.append("   Indiqué dans l'OM : " + " | ".join(champs[:12]))
             if r["source"] in ("texte", "ocr") and not champs:
                 for page, ctx in ee.find_party_lines(r["text_pages"])[:8]:
                     lines.append(f"   p.{page} : {ctx}")

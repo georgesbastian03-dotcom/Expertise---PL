@@ -637,6 +637,8 @@ def form_fields_text(page):
 
 
 FORM_FIELDS_MARK = "[Champs remplis du formulaire]"
+# Texte lu par OCR (photo / scan d'un OM signé renvoyé par une partie)
+OCR_MARK = "[Texte lu par OCR]"
 
 
 def is_bail_name(name):
@@ -724,7 +726,7 @@ def read_document(path, use_ocr=True, progress_cb=None, max_ocr_pages=5):
                 if progress_cb:
                     progress_cb(f"Lecture (OCR) page {i + 1}/{n} de {os.path.basename(path)}…")
                 img = render_pdf_page(path, i, dpi=300)
-                texts.append(ocr_image(img, exe))
+                texts.append(OCR_MARK + "\n" + ocr_image(img, exe))
             out["text_pages"] = texts
             out["source"] = "ocr"
         elif not out["remarque"]:
