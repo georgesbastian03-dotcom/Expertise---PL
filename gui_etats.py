@@ -1113,7 +1113,7 @@ class EntreeTab(ttk.Frame):
         self.doc_combo.configure(values=[os.path.basename(p) for p in inv["documents"]])
         self.doc_paths = list(inv["documents"])
         if self.doc_paths:
-            bail = next((p for p in self.doc_paths if "BAIL" in ee._norm(os.path.basename(p))), self.doc_paths[0])
+            bail = next((p for p in self.doc_paths if ee.is_bail_name(p)), self.doc_paths[0])
             self.doc_var.set(os.path.basename(bail))
         self.info_var.set(
             f"{len(names)} Word trouvé(s) • {len(inv['root_images'])} photo(s) en vrac • "
@@ -1322,6 +1322,24 @@ class EntreeTab(ttk.Frame):
             self._update_photo_label()
 
         run_async(self, work, done, lambda e: self.photo_var.set(f"Lecture des photos impossible : {e}"))
+        self._auto_read_docs()
+
+    def _auto_read_docs(self):
+        """Lecture automatique de l'OM / du bail au chargement (sans OCR,
+        rapide) : le C/O de l'administrateur est proposé d'office (GB
+        11/12/2026, 1455 : « CRIVE SA C/O M. THON Philippe » dans l'OM)."""
+        paths = list(getattr(self, "doc_paths", []))
+        if not paths:
+            return
+
+        def work():
+            return {p: ee.read_document(p, use_ocr=False) for p in paths}
+
+        def done(results):
+            self.doc_results = results
+            self._show_doc_results()
+
+        run_async(self, work, done, lambda e: None)
 
     # -- documents -----------------------------------------------------------
     def _refresh_ocr_status(self):
@@ -1376,7 +1394,13 @@ class EntreeTab(ttk.Frame):
         co = getattr(self, "co_var", None)
         if co is not None and not co.get().strip():
             admins = []
-            for r in self.doc_results.values():
+            bailleur = next((txt.get("1.0", "end").strip() for (txt, _h, _s), part in zip(self.party_widgets, self.parties)
+                             if part["key"] == "bailleur"), "")
+            mot = next((w for w in ee._norm(bailleur).replace(".", " ").split() if len(w) > 3), "")
+            # D'abord les documents où figure le nom de la société (OM du bailleur)
+            res = sorted(self.doc_results.values(),
+                         key=lambda r: not (mot and mot in ee._norm(" ".join(r.get("text_pages") or []))))
+            for r in res:
                 admins += [a for a in e27.find_administrateur(r.get("text_pages") or []) if a not in admins]
             if admins:
                 co.set(admins[0])

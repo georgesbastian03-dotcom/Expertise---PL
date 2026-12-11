@@ -741,8 +741,10 @@ def _prepare(path, rot=0):
 # --------------------------------------------------------------------------
 # Parties
 # --------------------------------------------------------------------------
-_LABELS_LOC = ("LOCATAIRE", "LOCATAIRE, D'UNE PART")
-_LABELS_BAIL = ("BAILLEUR", "BAILLEUR, D'AUTRE PART")
+_LABELS_LOC = ("LOCATAIRE", "LOCATAIRE, D'UNE PART", "LOCATAIRES", "LOCATAIRES, D'UNE PART", "LE LOCATAIRE",
+               "LES LOCATAIRES", "PRENEUR", "PRENEURS")
+_LABELS_BAIL = ("BAILLEUR", "BAILLEUR, D'AUTRE PART", "BAILLEURS", "BAILLEURS, D'AUTRE PART", "LE BAILLEUR",
+                "LES BAILLEURS", "BAILLERESSE")
 
 
 def _party_name_paragraphs(body, labels):
@@ -763,7 +765,7 @@ def _party_name_paragraphs(body, labels):
 def _domicile_paragraphs(body, label):
     for tc in body.iter(W + "tc"):
         ps = list(tc.iter(W + "p"))
-        if ps and ee._norm(_text(ps[0])) == label:
+        if ps and ee._norm(_text(ps[0])).replace("S, D'", ", D'") in (label, "LE " + label, "LES " + label):
             return [q for q in ps[2:] if _text(q).strip()]
     return []
 
@@ -837,8 +839,8 @@ def controle_dossier(folder, docx_path, inv, items):
     out = []
     om = [d for d, n in zip(docs, noms) if re.search(r"\bOM\b|ORDRE DE MISSION", n)]
     out.append(("OM", bool(om), ", ".join(om) or "aucun fichier « OM » / « Ordre de mission »"))
-    bail = [d for d, n in zip(docs, noms) if "BAIL" in n or "CONTRAT" in n]
-    bail_img = [f for f in tous if "BAIL" in f and os.path.splitext(f)[1].lower() in (".JPG", ".JPEG", ".PNG", ".HEIC")]
+    bail = [d for d in docs if ee.is_bail_name(d)]
+    bail_img = [f for f in tous if ee.is_bail_name(f) and os.path.splitext(f)[1].lower() in (".JPG", ".JPEG", ".PNG", ".HEIC")]
     out.append(("Bail (PDF ou photo)", bool(bail or bail_img),
                 ", ".join(bail) or (f"{len(bail_img)} photo(s) du bail" if bail_img else "aucun bail trouvé")))
     try:
@@ -894,7 +896,7 @@ def with_care_of(nom, admin):
 _ADMIN_RE = re.compile(
     r"(?i:représentée?s?\s+par|represente(?:e)?\s+par|administrateur(?:\s+délégué)?|gérant(?:e)?|"
     r"en\s+sa\s+qualité\s+d['’]administrateur|C\s*/\s*O)\s*[:,]?\s*"
-    r"((?:M(?:r|me|lle)?\.?|Monsieur|Madame)?\s*[A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+(?:\s+[A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+){0,3})")
+    r"((?:M(?:r|me|lle)?\.?|Monsieur|Madame)?[ \t]*[A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+(?:[ \t]+[A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+){0,3})")
 
 
 def find_administrateur(text_pages):
