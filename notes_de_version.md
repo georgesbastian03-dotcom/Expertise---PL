@@ -1,6 +1,4 @@
-# Version 1.4.24
+# Version 1.4.25
 
-- Entrées : l'OM du bureau rempli à l'ordinateur (champs de formulaire PDF) est maintenant lu. Le représentant noté après « C/O » (ex. « CRIVE SA C/O M. THON Philippe ») est proposé d'office dans la case « C/O (administrateur) ».
-- L'OM et le bail sont lus automatiquement à l'ouverture du dossier (plus besoin de cliquer sur « Lire le bail / l'OM »).
-- Contrôle du dossier : un fichier « OM Bailleur » n'est plus pris pour un bail.
-- Coordonnées des parties : les intitulés au pluriel (« LOCATAIRES », « BAILLEURS, D'AUTRE PART »…) sont reconnus.
+- Entrées : l'administrateur (C/O) n'est plus jamais pris dans le texte imprimé de l'OM du bureau (« représenté par son administrateur Monsieur Michaël Nicolaï »). Seuls les champs remplis de l'OM, ou le texte du bail, sont lus, et les noms du bureau et de ses experts sont toujours exclus.
+- Les deux OM (bailleur et locataire) sont lus. Leurs champs remplis s'affichent sous « Lire le bail / l'OM ». Dans « Contrôle du dossier », chaque partie rappelle ce que son OM indique (nom, adresse), et un ⚠ s'affiche quand le domicile manque dans le Word mais figure dans l'OM.

@@ -1174,7 +1174,8 @@ class EntreeTab(ttk.Frame):
             self.ctrl_var.set("Contrôle disponible pour le modèle 2027." if p else "Choisissez d'abord le dossier.")
             return
         try:
-            rows = e27.controle_dossier(self.folder, p, self.inv, self.photo_items)
+            rows = e27.controle_dossier(self.folder, p, self.inv, self.photo_items,
+                                        getattr(self, "doc_results", None))
         except Exception as exc:  # noqa: BLE001
             self.ctrl_var.set(f"Contrôle impossible : {exc}")
             return
@@ -1414,13 +1415,18 @@ class EntreeTab(ttk.Frame):
             if r["mrz_names"]:
                 lines.append("   Noms des cartes d'identité : " + " ; ".join(r["mrz_names"]))
                 all_names += [n for n in r["mrz_names"] if n not in all_names]
-            if r["source"] in ("texte", "ocr"):
+            champs = e27.om_champs(r.get("text_pages"))
+            if champs:
+                lines.append("   Champs remplis : " + " | ".join(champs[:12]))
+            if r["source"] in ("texte", "ocr") and not champs:
                 for page, ctx in ee.find_party_lines(r["text_pages"])[:8]:
                     lines.append(f"   p.{page} : {ctx}")
         self.found.configure(state="normal")
         self.found.delete("1.0", "end")
         self.found.insert("1.0", "\n".join(lines) or "Rien de lisible trouvé.")
         self.found.configure(state="disabled")
+        if self.kind.startswith("2027"):
+            self._refresh_controle()
         for (txt, hv, st), part in zip(self.party_widgets, self.parties):
             if not all_names:
                 st.set("")
