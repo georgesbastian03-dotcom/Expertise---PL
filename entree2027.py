@@ -1026,6 +1026,84 @@ def _photo_grid(document, photos, progress, col_cm=GRILLE_COL_CM, box_w_cm=GRILL
 # --------------------------------------------------------------------------
 # Finalisation
 # --------------------------------------------------------------------------
+def _set_update_fields(docx_path):
+    """Repli sans Word : demande à Word de recalculer les champs (Page x / y)
+    à l'ouverture (w:updateFields dans settings.xml)."""
+    import zipfile
+    with zipfile.ZipFile(docx_path) as z:
+        infos = z.infolist()
+        data = {i.filename: z.read(i.filename) for i in infos}
+    st = data.get("word/settings.xml", b"").decode("utf-8")
+    if not st or "updateFields" in st:
+        return
+    st = re.sub(r"(<w:settings[^>]*>)", r'\1<w:updateFields w:val="true"/>', st, count=1)
+    data["word/settings.xml"] = st.encode("utf-8")
+    tmp = docx_path + ".tmp"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        for i in infos:
+            z.writestr(i, data[i.filename])
+    os.replace(tmp, docx_path)
+
+
+def update_fields_with_word(docx_path):
+    """Fait recalculer par Word tous les champs (corps, en-têtes, pieds de
+    page : « Page x / y », REF, STYLEREF) puis enregistre : le nombre de
+    pages enregistré dans le fichier est alors juste partout, même dans les
+    aperçus (Dropbox, Outlook, téléphone). Sans Word : repli updateFields.
+    Retourne une remarque ou None. Jamais bloquant."""
+    try:
+        import pythoncom
+        import win32com.client as win32
+    except Exception:  # noqa: BLE001 — pas Windows / pas pywin32
+        try:
+            _set_update_fields(docx_path)
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+    word = doc = None
+    try:
+        pythoncom.CoInitialize()
+        word = win32.DispatchEx("Word.Application")
+        word.Visible = False
+        word.DisplayAlerts = 0
+        doc = word.Documents.Open(os.path.abspath(docx_path), False, False, False)
+        doc.Repaginate()
+        for story in doc.StoryRanges:
+            r = story
+            while r is not None:
+                r.Fields.Update()
+                try:
+                    r = r.NextStoryRange
+                except Exception:  # noqa: BLE001
+                    r = None
+        for sec in doc.Sections:
+            for coll in (sec.Headers, sec.Footers):
+                for i in (1, 2, 3):
+                    try:
+                        coll(i).Range.Fields.Update()
+                    except Exception:  # noqa: BLE001
+                        pass
+        doc.Save()
+        return None
+    except Exception as exc:  # noqa: BLE001
+        try:
+            _set_update_fields(docx_path)
+        except Exception:  # noqa: BLE001
+            pass
+        return f"Nombre de pages non recalculé par Word ({exc}) : Word le mettra à jour à l'ouverture."
+    finally:
+        try:
+            if doc is not None:
+                doc.Close(False)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if word is not None:
+                word.Quit()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def finalize(docx_path, items, date_cloture=None, parties_updates=None, initiales="GB", expert=EXPERT_NOM,
              qualite=EXPERT_QUALITE, rename_to=None, signature_path=None, progress_cb=None):
     """Finalise un Word d'entrée au modèle 2027. `items` : photos dans
@@ -1189,18 +1267,22 @@ def finalize(docx_path, items, date_cloture=None, parties_updates=None, initiale
     else:
         remarques.append("Aucune photo des pièces.")
 
-    # 4d. Photo des clés : flottante en haut à droite, à côté du titre
+    # 4d. Photo des clés : flottante à droite, accrochée au titre
+    # « Inventaire des clés » (GB 11/12/2026, 1455 : une position fixe sur
+    # la page ne suivait pas le texte quand le tableau des attestations,
+    # placé avant les clés dans le canevas 23.11, changeait de hauteur).
+    # Position relative au paragraphe + habillage carré : la photo suit la
+    # rubrique et ne recouvre jamais le texte.
     loc = _locate(body)
-    if cles and loc["titre_cles"] is not None:
+    anchor_i = loc["rubrique_cles"] if loc["rubrique_cles"] is not None else loc["titre_cles"]
+    if cles and anchor_i is not None:
         data, w, h = prepared[id(cles[0])]
         # Plus grand côté ≈ 4 cm (GB : 3566 = 3,14 × 4,19 ; 3756 = 4 × 3)
         k = CLES_COTE_CM * EMU_PER_CM / max(w, h)
         cx, cy = w * k, h * k
-        i = loc["titre_cles"]
-        host = loc["els"][i - 1] if i > 0 and _is_p(loc["els"][i - 1]) and not _text(loc["els"][i - 1]).strip() \
-            and not _has_page_break(loc["els"][i - 1]) else loc["els"][i]
+        host = loc["els"][anchor_i]
         run = _floating_run(d, data, cx, cy, ("margin", "align", "right"),
-                            ("margin", "offset", CLES_TOP_CM * EMU_PER_CM), "none", 251659264)
+                            ("paragraph", "offset", 0), "square", 251659264)
         host.append(run)
     elif not cles:
         remarques.append("Pas de photo des clés désignée.")
@@ -1337,6 +1419,10 @@ def finalize(docx_path, items, date_cloture=None, parties_updates=None, initiale
             else:
                 os.replace(docx_path, target)
                 final_path = target
+    say("Mise à jour du nombre de pages…")
+    note = update_fields_with_word(final_path)
+    if note:
+        remarques.append(note)
     nb = len(pieces) + len(cles) + len(compteurs)
     return {"path": final_path, "photos": nb, "remarques": remarques, "sauvegarde": backup,
             "notre_maison": notre_maison}

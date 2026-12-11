@@ -1,3 +1,4 @@
-# Version 1.4.20
+# Version 1.4.21
 
-- Signature des PL placée exactement comme sur vos attestations signées : dans l'attestation 2A, petite image (3,4 × 1,7 cm) posée sur la ligne « Signature de l'enquêteur : », sans ajouter de hauteur : l'attestation reste sur 1 page dans Word. Dans les rapports, signature 4,5 × 2,25 cm sous le libellé, comme les rapports déjà signés.
+- Entrées (modèle 2027) : la photo des clés est maintenant accrochée au titre « Inventaire des clés », à droite, et suit le texte : elle ne reste plus à un endroit fixe de la page quand le tableau des attestations change de hauteur, et elle ne recouvre plus le texte.
+- Nombre de pages (« Page x / y ») : à la fin de la finalisation, Word recalcule tous les champs (pieds de page, en-têtes, renvois) et enregistre le document. Le bon nombre de pages est donc aussi visible dans les aperçus (Dropbox, Outlook, téléphone). Si Word n'est pas disponible, il le recalcule à l'ouverture du document.
