@@ -618,7 +618,32 @@ def pdf_text(path):
     import pymupdf as fitz
 
     with fitz.open(path) as doc:
-        return [page.get_text() for page in doc]
+        return [page.get_text() + form_fields_text(page) for page in doc]
+
+
+def form_fields_text(page):
+    """Valeurs tapées dans les champs d'un PDF formulaire (OM du bureau
+    rempli à l'ordinateur : « CRIVE SA C/O M. THON Philippe »…). Elles ne
+    font pas partie du texte de la page : on les ajoute en fin de page."""
+    vals = []
+    try:
+        for w in page.widgets() or []:
+            v = w.field_value
+            if isinstance(v, str) and v.strip() and v.strip().lower() not in ("off", "yes", "on", "0", "1"):
+                vals.append(v.strip())
+    except Exception:  # noqa: BLE001
+        return ""
+    return ("\n" + FORM_FIELDS_MARK + "\n" + "\n".join(vals)) if vals else ""
+
+
+FORM_FIELDS_MARK = "[Champs remplis du formulaire]"
+
+
+def is_bail_name(name):
+    """Nom de fichier d'un bail (« Bail », « Contrat de bail ») et non d'un
+    OM « Bailleur »."""
+    n = _norm(os.path.basename(name))
+    return bool(re.search(r"\bBAIL\b|\bBAUX\b|CONTRAT", n))
 
 
 # Texte imprimé des formulaires d'OM du bureau : sa présence ne signifie
@@ -680,6 +705,10 @@ def read_document(path, use_ocr=True, progress_cb=None, max_ocr_pages=5):
         useful = [t for t in pages if len(t.strip()) > 40]
         is_form = useful and all(any(mk in t for mk in _FORM_MARKERS) for t in useful[:1])
         if useful and not is_form:
+            out["text_pages"] = pages
+            out["source"] = "texte"
+        elif is_form and any(FORM_FIELDS_MARK in t for t in pages):
+            out["remarque"] = "Formulaire du bureau rempli à l'ordinateur : champs lus."
             out["text_pages"] = pages
             out["source"] = "texte"
         elif is_form:

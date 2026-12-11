@@ -1,5 +1,6 @@
-# Version 1.4.23
+# Version 1.4.24
 
-- Entrées (modèle 2027) : nouveau cadre « Contrôle du dossier » avec des cases ☑ / ☐ / ⚠ : OM trouvé, bail (PDF ou photo), coordonnées du locataire et du bailleur remplies, photo des clés désignée, photos des compteurs.
-- Compteurs : le programme compte les index relevés dans le tableau (ex. électricité jour ET nuit) et signale ⚠ s'il y a moins de photos de compteurs que d'index.
-- Les photos de compteurs collées sous l'encadré des compteurs, même séparées par des lignes vides, sont maintenant bien reconnues comme compteurs (une photo d'index nuit était parfois prise pour une pièce).
+- Entrées : l'OM du bureau rempli à l'ordinateur (champs de formulaire PDF) est maintenant lu. Le représentant noté après « C/O » (ex. « CRIVE SA C/O M. THON Philippe ») est proposé d'office dans la case « C/O (administrateur) ».
+- L'OM et le bail sont lus automatiquement à l'ouverture du dossier (plus besoin de cliquer sur « Lire le bail / l'OM »).
+- Contrôle du dossier : un fichier « OM Bailleur » n'est plus pris pour un bail.
+- Coordonnées des parties : les intitulés au pluriel (« LOCATAIRES », « BAILLEURS, D'AUTRE PART »…) sont reconnus.
