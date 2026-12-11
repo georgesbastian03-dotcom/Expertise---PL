@@ -1248,6 +1248,7 @@ class EntreeTab(ttk.Frame):
             "ou de différence entre le bail et l'OM.")).pack(anchor="w", pady=(4, 0))
 
     def _load_2027(self, p):
+        self.co_var = None
         base = self.info_var.get().split("\nModèle :")[0]
         self.info_var.set(base + f"\nModèle : {self._model_label()}.")
         try:
@@ -1271,6 +1272,18 @@ class EntreeTab(ttk.Frame):
             st = tk.StringVar()
             ttk.Label(right, textvariable=st, wraplength=220, justify="left").pack(anchor="w")
             self.party_widgets.append((txt, hv, st))
+            if part["key"] == "bailleur":
+                # Société → « C/O » + administrateur (GB 11/12/2026), si noté
+                # dans l'OM ou le bail.
+                co = ttk.Frame(self.parties_frame)
+                co.pack(fill="x", pady=(0, 3))
+                ttk.Label(co, text="C/O (administrateur) :", width=20).pack(side="left")
+                self.co_var = tk.StringVar()
+                ttk.Entry(co, textvariable=self.co_var).pack(side="left", fill="x", expand=True)
+                self.co_hint = tk.StringVar(value=(
+                    "Société : indiquez l'administrateur s'il est noté dans l'OM ou le bail (« Lire le bail / l'OM » le cherche)."
+                    if e27.is_societe(part["texte"]) else "Seulement si le bailleur est une société."))
+                ttk.Label(self.parties_frame, textvariable=self.co_hint, foreground=GREY).pack(anchor="w")
         ttk.Label(self.parties_frame, foreground=GREY, text=(
             "Noms : corrigez directement si vous êtes sûr (page de garde et page 2 sont mises à jour ensemble). "
             "Domiciles : à corriger dans Word ; cochez « Surligner » en cas de doute.")).pack(anchor="w", pady=(4, 0))
@@ -1340,6 +1353,15 @@ class EntreeTab(ttk.Frame):
         run_async(self, work, done, lambda e: messagebox.showerror("Lecture impossible", str(e)))
 
     def _show_doc_results(self):
+        co = getattr(self, "co_var", None)
+        if co is not None and not co.get().strip():
+            admins = []
+            for r in self.doc_results.values():
+                admins += [a for a in e27.find_administrateur(r.get("text_pages") or []) if a not in admins]
+            if admins:
+                co.set(admins[0])
+                self.co_hint.set("Administrateur trouvé dans l'OM / le bail : " + " ; ".join(admins[:3])
+                                 + " — vérifiez avant de finaliser.")
         lines, all_names = [], []
         for p, r in self.doc_results.items():
             lines.append(f"■ {os.path.basename(p)} — " + {"texte": "texte lu", "ocr": "lu par OCR", "aucun": "non lu"}[r["source"]])
@@ -1467,8 +1489,11 @@ class EntreeTab(ttk.Frame):
                 "Photo des clés", "Aucune photo n'est désignée comme photo des clés. Continuer quand même ?"):
             return
         updates = []
+        co = getattr(self, "co_var", None)
         for (txt, hv, _st), part in zip(self.party_widgets, self.parties):
             texte = txt.get("1.0", "end").strip() if part["editable"] else None
+            if part["key"] == "bailleur" and texte and co is not None and co.get().strip():
+                texte = e27.with_care_of(texte, co.get())
             updates.append({"key": part["key"], "texte": texte, "surligner": hv.get()})
         ensure_signature(self)
         newname = self.newname_var.get().strip()

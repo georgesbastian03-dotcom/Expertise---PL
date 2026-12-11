@@ -1,4 +1,4 @@
-# Version 1.4.21
+# Version 1.4.22
 
-- Entrées (modèle 2027) : la photo des clés est maintenant accrochée au titre « Inventaire des clés », à droite, et suit le texte : elle ne reste plus à un endroit fixe de la page quand le tableau des attestations change de hauteur, et elle ne recouvre plus le texte.
-- Nombre de pages (« Page x / y ») : à la fin de la finalisation, Word recalcule tous les champs (pieds de page, en-têtes, renvois) et enregistre le document. Le bon nombre de pages est donc aussi visible dans les aperçus (Dropbox, Outlook, téléphone). Si Word n'est pas disponible, il le recalcule à l'ouverture du document.
+- Entrées (modèle 2027) : sous le nom du bailleur, nouvelle case « C/O (administrateur) ». Quand le bailleur est une société (SRL, SA, ASBL, ACP…), indiquez l'administrateur noté dans l'OM ou le bail : le nom devient « SRL X C/O M. DUPONT Jean » en page de garde (et en page 2, qui reprend le même nom).
+- « Lire le bail / l'OM » cherche l'administrateur (« représentée par… », « administrateur : … », « gérant… », « C/O… ») et remplit la case : à vérifier avant de finaliser. Case vide = rien n'est ajouté.

@@ -784,6 +784,46 @@ def read_parties(docx_path):
     return out
 
 
+_SOCIETE_RE = re.compile(
+    r"\b(SRL|SPRL|SA|SCRL|SC|SCS|SNC|ASBL|AISBL|BV|BVBA|NV|CVBA|VZW|ACP|SOCIETE|SOCIÉTÉ|SCRI|SPRLU|SCA|"
+    r"FONDATION|IMMO|INVEST|GROUP|HOLDING|MANAGEMENT|REAL\s+ESTATE)\b", re.I)
+
+
+def is_societe(nom):
+    """Le bailleur est-il une personne morale (société, ASBL, ACP…) ?"""
+    return bool(_SOCIETE_RE.search(nom or ""))
+
+
+def with_care_of(nom, admin):
+    """« SRL X » + « M. DUPONT Jean » → « SRL X C/O M. DUPONT Jean » (GB
+    11/12/2026 : société → nom de la société puis C/O l'administrateur,
+    quand il est noté dans l'OM ou le bail). Inchangé si déjà présent."""
+    nom, admin = (nom or "").strip(), (admin or "").strip()
+    if not nom or not admin or re.search(r"\bC\s*/\s*O\b", nom, re.I):
+        return nom
+    return f"{nom} C/O {admin}"
+
+
+_ADMIN_RE = re.compile(
+    r"(?i:représentée?s?\s+par|represente(?:e)?\s+par|administrateur(?:\s+délégué)?|gérant(?:e)?|"
+    r"en\s+sa\s+qualité\s+d['’]administrateur|C\s*/\s*O)\s*[:,]?\s*"
+    r"((?:M(?:r|me|lle)?\.?|Monsieur|Madame)?\s*[A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+(?:\s+[A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+){0,3})")
+
+
+def find_administrateur(text_pages):
+    """Nom de l'administrateur / gérant de la société bailleresse trouvé
+    dans le texte de l'OM ou du bail (« représentée par M. DUPONT Jean »,
+    « administrateur : … », « C/O … »). Liste sans doublons, la plus
+    probable en premier."""
+    out = []
+    for t in text_pages or []:
+        for m in _ADMIN_RE.finditer(t or ""):
+            n = re.sub(r"\s+", " ", m.group(1)).strip(" ,.;")
+            if len(n) > 3 and n not in out:
+                out.append(n)
+    return out
+
+
 def _apply_parties(body, updates, remarques):
     for upd in updates or []:
         key, texte, hl = upd.get("key"), upd.get("texte"), upd.get("surligner")
