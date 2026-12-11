@@ -825,7 +825,7 @@ def releves_compteurs(docx_path):
     return out
 
 
-def controle_dossier(folder, docx_path, inv, items):
+def controle_dossier(folder, docx_path, inv, items, doc_results=None):
     """Cases de contrôle affichées avant la finalisation (GB 11/12/2026) :
     [(libellé, ok (True/False/None = à vérifier), détail)]."""
     docs = [os.path.basename(p) for p in inv.get("documents", [])]
@@ -851,8 +851,19 @@ def controle_dossier(folder, docx_path, inv, items):
         nom = (parties.get(key) or "").strip()
         dom = (parties.get(key + "_dom") or "").strip()
         vide = not nom or nom.startswith("[") or "…" in nom or "XXX" in ee._norm(nom)
-        out.append((lab, not vide and bool(dom), (nom or "nom absent") + (" — domicile : " + dom[:60] if dom else
-                                                                          " — domicile absent")))
+        ok, detail = not vide and bool(dom), (nom or "nom absent") + (" — domicile : " + dom[:60] if dom else
+                                                                     " — domicile absent")
+        # OM du bailleur ET OM du locataire (GB 11/12/2026, 1455) : ce que
+        # chaque OM donne pour sa partie est rappelé à côté.
+        cle = "BAILLEUR" if key == "bailleur" else "LOCATAIRE"
+        for p, r in (doc_results or {}).items():
+            if cle in ee._norm(os.path.basename(p)) and re.search(r"\bOM\b|ORDRE", ee._norm(os.path.basename(p))):
+                ch = om_champs(r.get("text_pages"))
+                if ch:
+                    detail += f" — OM {cle.lower()} : " + ", ".join(ch[:6])[:120]
+                    if not dom and not vide:
+                        ok = None  # domicile à reprendre de l'OM
+        out.append((lab, ok, detail))
     act = [it for it in items if it.get("role") != "exclure"]
     n_cles = sum(1 for it in act if it.get("role") == "cles")
     out.append(("Photo des clés", n_cles >= 1, f"{n_cles} photo(s) désignée(s)"))
@@ -906,11 +917,39 @@ def find_administrateur(text_pages):
     probable en premier."""
     out = []
     for t in text_pages or []:
-        for m in _ADMIN_RE.finditer(t or ""):
+        t = t or ""
+        # OM du bureau : le texte imprimé parle du Bureau Nicolaï « représenté
+        # par son administrateur Monsieur Michaël Nicolaï » (GB 11/12/2026 :
+        # faux et dangereux) → seuls les champs remplis du formulaire comptent.
+        if ee.FORM_FIELDS_MARK in t:
+            t = t.split(ee.FORM_FIELDS_MARK, 1)[1]
+        elif any(mk in t for mk in ee._FORM_MARKERS):
+            continue
+        for m in _ADMIN_RE.finditer(t):
             n = re.sub(r"\s+", " ", m.group(1)).strip(" ,.;")
-            if len(n) > 3 and n not in out:
+            if len(n) > 3 and n not in out and not _is_bureau(n, t, m.start()):
                 out.append(n)
     return out
+
+
+def _is_bureau(nom, texte, pos):
+    """Nom du bureau ou d'un de ses experts (jamais l'administrateur d'un
+    bailleur)."""
+    n = ee._norm(nom)
+    if any(k in n for k in ("NICOLAI", "BASTIAN", "MINNE", "EXPERT")):
+        return True
+    avant = ee._norm(texte[max(0, pos - 160):pos])
+    return "BUREAU D'EXPERTISES" in avant or "NICOLAI" in avant
+
+
+def om_champs(text_pages):
+    """Valeurs remplies dans un OM formulaire (soussigné, adresse, n°, CP,
+    commune…), dans l'ordre du formulaire."""
+    vals = []
+    for t in text_pages or []:
+        if ee.FORM_FIELDS_MARK in (t or ""):
+            vals += [v.strip() for v in t.split(ee.FORM_FIELDS_MARK, 1)[1].splitlines() if v.strip()]
+    return vals
 
 
 def _apply_parties(body, updates, remarques):
