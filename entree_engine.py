@@ -653,7 +653,26 @@ def is_bail_name(name):
 _FORM_MARKERS = ("Le(s) soussigné(s)", "Charge(nt) le", "ORDRE DE MISSION")
 
 
-def ocr_image(pil_image, tesseract_exe, lang="eng", psm=6):
+_LANGS = {}
+
+
+def ocr_lang(tesseract_exe):
+    """« fra+eng » si le français est installé (accents des noms et
+    adresses), sinon « eng »."""
+    if tesseract_exe not in _LANGS:
+        try:
+            creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            res = subprocess.run([tesseract_exe, "--list-langs"], capture_output=True, text=True,
+                                 creationflags=creation, timeout=30)
+            langs = (res.stdout or "") + (res.stderr or "")
+            _LANGS[tesseract_exe] = "fra+eng" if re.search(r"^fra$", langs, re.M) else "eng"
+        except Exception:  # noqa: BLE001
+            _LANGS[tesseract_exe] = "eng"
+    return _LANGS[tesseract_exe]
+
+
+def ocr_image(pil_image, tesseract_exe, lang=None, psm=6):
+    lang = lang or ocr_lang(tesseract_exe)
     with tempfile.TemporaryDirectory() as tmp:
         p = os.path.join(tmp, "page.png")
         pil_image.save(p)
