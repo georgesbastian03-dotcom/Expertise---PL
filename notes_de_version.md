@@ -1,4 +1,5 @@
-# Version 1.4.22
+# Version 1.4.23
 
-- Entrées (modèle 2027) : sous le nom du bailleur, nouvelle case « C/O (administrateur) ». Quand le bailleur est une société (SRL, SA, ASBL, ACP…), indiquez l'administrateur noté dans l'OM ou le bail : le nom devient « SRL X C/O M. DUPONT Jean » en page de garde (et en page 2, qui reprend le même nom).
-- « Lire le bail / l'OM » cherche l'administrateur (« représentée par… », « administrateur : … », « gérant… », « C/O… ») et remplit la case : à vérifier avant de finaliser. Case vide = rien n'est ajouté.
+- Entrées (modèle 2027) : nouveau cadre « Contrôle du dossier » avec des cases ☑ / ☐ / ⚠ : OM trouvé, bail (PDF ou photo), coordonnées du locataire et du bailleur remplies, photo des clés désignée, photos des compteurs.
+- Compteurs : le programme compte les index relevés dans le tableau (ex. électricité jour ET nuit) et signale ⚠ s'il y a moins de photos de compteurs que d'index.
+- Les photos de compteurs collées sous l'encadré des compteurs, même séparées par des lignes vides, sont maintenant bien reconnues comme compteurs (une photo d'index nuit était parfois prise pour une pièce).

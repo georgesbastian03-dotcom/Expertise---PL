@@ -1008,6 +1008,10 @@ class EntreeTab(ttk.Frame):
         ttk.Button(f, text="Choisir les photos…", command=self._pick_photos).pack(side="right")
         ttk.Button(f, text="Ranger les photos en vrac", command=self._ranger).pack(side="right", padx=6)
 
+        f = section(R, "Contrôle du dossier")
+        self.ctrl_var = tk.StringVar(value="Choisissez d'abord le dossier.")
+        tk.Label(f, textvariable=self.ctrl_var, justify="left", anchor="w", font=("Segoe UI", 10)).pack(anchor="w")
+
         f = section(R, "3. Coordonnées des parties (bail d'abord, puis OM ; différence → surligner en jaune)")
         self.parties_frame = ttk.Frame(f)
         self.parties_frame.pack(fill="x")
@@ -1162,6 +1166,21 @@ class EntreeTab(ttk.Frame):
         self._load_folder(self.folder)
         self.progress_var.set(f"{len(moved)} photo(s) déplacée(s) dans « Photos ».")
 
+    def _refresh_controle(self):
+        """Cases ☑ / ☐ / ⚠ : OM, bail, coordonnées, photo des clés, photos des
+        compteurs (une par index relevé : jour ET nuit…)."""
+        p = self._docx_path() if hasattr(self, "_docx_path") else None
+        if not p or not self.kind.startswith("2027") or not getattr(self, "inv", None):
+            self.ctrl_var.set("Contrôle disponible pour le modèle 2027." if p else "Choisissez d'abord le dossier.")
+            return
+        try:
+            rows = e27.controle_dossier(self.folder, p, self.inv, self.photo_items)
+        except Exception as exc:  # noqa: BLE001
+            self.ctrl_var.set(f"Contrôle impossible : {exc}")
+            return
+        mark = {True: "☑", False: "☐", None: "⚠"}
+        self.ctrl_var.set("\n".join(f"{mark[ok]}  {lab} — {det}" for lab, ok, det in rows))
+
     def _update_photo_label(self):
         if self.kind != "ancien":
             roles = {}
@@ -1174,6 +1193,7 @@ class EntreeTab(ttk.Frame):
             if self.kind.startswith("2027") and not any(it["role"] == "cles" for it in self.photo_items):
                 txt += "\nDésignez la photo des clés et celles des compteurs (bouton « Choisir les photos… »)."
             self.photo_var.set(txt or "Aucune photo.")
+            self._refresh_controle()
             return
         n = sum(1 for _p, c, _n in self.photo_items if c)
         notes = [f"{os.path.basename(p)} : {nt}" for p, _c, nt in self.photo_items if nt]

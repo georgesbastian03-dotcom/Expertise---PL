@@ -582,9 +582,15 @@ def _keys_region(loc):
         return None
     i1 = max(ends)
     # + la ligne de photos des compteurs placée juste après l'encadré
+    # (des lignes vides peuvent séparer l'encadré des photos : GB 11/12/2026,
+    # la photo de l'index nuit n'était pas reconnue comme compteur).
     els = loc["els"]
-    while i1 + 1 < len(els) and _is_p(els[i1 + 1]) and _has_drawing(els[i1 + 1]):
-        i1 += 1
+    j = i1
+    while j + 1 < len(els) and _is_p(els[j + 1]) and (_has_drawing(els[j + 1]) or not _text(els[j + 1]).strip()) \
+            and not _has_page_break(els[j + 1]):
+        j += 1
+        if _has_drawing(els[j]):
+            i1 = j
     return i0, i1
 
 
@@ -781,6 +787,87 @@ def read_parties(docx_path):
         ps = _domicile_paragraphs(body, label)
         if ps:
             out.append({"key": key, "role": role, "texte": " ".join(_text(p).strip() for p in ps), "editable": False})
+    return out
+
+
+def releves_compteurs(docx_path):
+    """Index relevés dans le tableau des compteurs du Word : [(libellé
+    court, index)]. Sert à vérifier qu'il y a une photo par index (ex.
+    électricité jour ET nuit)."""
+    import docx
+
+    body = docx.Document(docx_path).element.body
+    loc = _locate(body)
+    _note, tbl = _section_note_and_table(loc["els"], loc["rubrique_compteurs"])
+    out = []
+    if tbl is None:
+        return out
+    for tr in tbl.findall(W + "tr")[1:]:
+        cells = [_text(tc).strip() for tc in tr.findall(W + "tc")]
+        if len(cells) < 3:
+            continue
+        idx = cells[2]
+        if idx and re.search(r"\d", idx):
+            lab = cells[0]
+            low = ee._norm(lab)
+            court = ("Électricité nuit" if "NUIT" in low and "EXCLUSIF" not in low else
+                     "Exclusif nuit" if "EXCLUSIF" in low else
+                     "Électricité jour" if "JOUR" in low else
+                     "Électricité" if "SIMPLE" in low or "PHOTOVOLTA" in low or "INJECTION" in low else
+                     lab.split("–")[0].strip()[:30])
+            if "INJECTION" in low:
+                court = "Injection " + ("nuit" if "NUIT" in low else "jour")
+            if "PHOTOVOLTA" in low:
+                court = "Photovoltaïque"
+            out.append((court, idx))
+    return out
+
+
+def controle_dossier(folder, docx_path, inv, items):
+    """Cases de contrôle affichées avant la finalisation (GB 11/12/2026) :
+    [(libellé, ok (True/False/None = à vérifier), détail)]."""
+    docs = [os.path.basename(p) for p in inv.get("documents", [])]
+    noms = [ee._norm(n) for n in docs]
+    tous = []
+    for base in (folder, inv.get("photos_dir") or ""):
+        try:
+            tous += [ee._norm(f) for f in os.listdir(base)]
+        except OSError:
+            pass
+    out = []
+    om = [d for d, n in zip(docs, noms) if re.search(r"\bOM\b|ORDRE DE MISSION", n)]
+    out.append(("OM", bool(om), ", ".join(om) or "aucun fichier « OM » / « Ordre de mission »"))
+    bail = [d for d, n in zip(docs, noms) if "BAIL" in n or "CONTRAT" in n]
+    bail_img = [f for f in tous if "BAIL" in f and os.path.splitext(f)[1].lower() in (".JPG", ".JPEG", ".PNG", ".HEIC")]
+    out.append(("Bail (PDF ou photo)", bool(bail or bail_img),
+                ", ".join(bail) or (f"{len(bail_img)} photo(s) du bail" if bail_img else "aucun bail trouvé")))
+    try:
+        parties = {p["key"]: p["texte"] for p in read_parties(docx_path)}
+    except Exception:  # noqa: BLE001
+        parties = {}
+    for key, lab in (("locataire", "Coordonnées du locataire"), ("bailleur", "Coordonnées du bailleur")):
+        nom = (parties.get(key) or "").strip()
+        dom = (parties.get(key + "_dom") or "").strip()
+        vide = not nom or nom.startswith("[") or "…" in nom or "XXX" in ee._norm(nom)
+        out.append((lab, not vide and bool(dom), (nom or "nom absent") + (" — domicile : " + dom[:60] if dom else
+                                                                          " — domicile absent")))
+    act = [it for it in items if it.get("role") != "exclure"]
+    n_cles = sum(1 for it in act if it.get("role") == "cles")
+    out.append(("Photo des clés", n_cles >= 1, f"{n_cles} photo(s) désignée(s)"))
+    n_cpt = sum(1 for it in act if it.get("role") == "compteur")
+    try:
+        rel = releves_compteurs(docx_path)
+    except Exception:  # noqa: BLE001
+        rel = []
+    if rel:
+        detail = f"{n_cpt} photo(s) pour {len(rel)} index : " + ", ".join(r[0] for r in rel)
+        ok = True if n_cpt >= len(rel) else None
+        if ok is None:
+            detail += " — il manque peut-être une photo (ex. nuit), sauf si une photo montre plusieurs index"
+    else:
+        detail = f"{n_cpt} photo(s) ; aucun index dans le tableau des compteurs"
+        ok = n_cpt >= 1 or None
+    out.append(("Photos des compteurs", ok, detail))
     return out
 
 
