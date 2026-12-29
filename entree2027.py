@@ -62,7 +62,9 @@ GRILLE_CASE_W_CM = 7.87
 GRILLE_COL_CM = 8.5
 GRILLE_ESPACE_CM = 0.25
 # Photo des clés (flottante) et des compteurs (une ligne)
-CLES_COTE_CM = 4.0    # GB 25/11 : plus grand côté ≈ 4 cm (3566, 3756)
+CLES_COTE_CM = 4.0    # GB 25/11 : plus grand côté ≈ 4 cm (3566, 3756) — repli flottant
+CLES_H_CM = 3.0       # GB 29/12 (4131) : ≈ 3 cm de haut, dans la colonne Remarque
+CLES_W_MAX_CM = 8.3
 CLES_TOP_CM = 0.1
 COMPTEURS_H_CM = 3.0
 COMPTEURS_LARGEUR_MAX_CM = 16.0
@@ -646,9 +648,12 @@ def extract_word_photos(docx_path, out_dir=None, progress_cb=None):
     kr = _keys_region(loc)
     if kr:
         for el in loc["els"][kr[0]: kr[1] + 1]:
+            # Photo des clés : flottante (ancien placement) ou dans la
+            # colonne « Remarque » du tableau des clés (GB 29/12/2026).
+            in_keys_tbl = el.tag == W + "tbl" and "CLE / ACCES" in ee._norm(_text(el)).replace("É", "E")
             for dr in el.iter(W + "drawing"):
                 floating = dr.find(WP + "anchor") is not None
-                found.append((dr, "cles" if floating else "compteur", "rubrique clés/compteurs du Word"))
+                found.append((dr, "cles" if floating or in_keys_tbl else "compteur", "rubrique clés/compteurs du Word"))
     if loc["titre_photos"] is not None:
         end = loc["autres_photos"] if loc["autres_photos"] is not None else len(loc["els"])
         for el in loc["els"][loc["titre_photos"]: end]:
@@ -878,6 +883,12 @@ def controle_dossier(folder, docx_path, inv, items, doc_results=None):
                 detail += f" — {os.path.basename(p)} : " + ", ".join(res[:6])[:120]
                 if not dom and not vide:
                     ok = None  # domicile à reprendre de l'OM
+        # Société / organisme : adresse du siège ou des bureaux, jamais
+        # « faisant élection de domicile » (GB 28/12/2026 ; AISBW : 1300 Wavre,
+        # Chaussée des Collines 54).
+        if is_societe(nom) and "ELECTION DE DOMICILE" in ee._norm(dom).replace("É", "E"):
+            ok = None
+            detail += " — société : écrire « dont les bureaux sont établis à … » (siège / bureaux)"
         out.append((lab, ok, detail))
     act = [it for it in items if it.get("role") != "exclure"]
     n_cles = sum(1 for it in act if it.get("role") == "cles")
@@ -1160,6 +1171,99 @@ def _anchor_xml(inline, pos_h, pos_v, wrap, rel_height, dist_l="114300", dist_r=
             anchor.append(deepcopy(el))
     anchor.append(deepcopy(inline.find(A + "graphic")))
     return anchor
+
+
+def _keys_photo_in_table(document, loc, anchor_i, data, w, h):
+    """Photo des clés dans le tableau des clés, colonne « Remarque » (GB
+    29/12/2026, 4131) : image en ligne ≈ 3 cm de haut, alignée à droite,
+    centrée verticalement dans les cellules Remarque fusionnées des lignes
+    de clés (1 à 5, ou toutes si plus). On ne fusionne que des cellules
+    vides : une remarque tapée n'est jamais effacée. Retourne False si le
+    tableau ne s'y prête pas (repli : photo flottante)."""
+    from docx.oxml import parse_xml
+
+    els = loc["els"]
+    tbl = next((e for e in els[anchor_i + 1: anchor_i + 4] if e.tag == W + "tbl"), None)
+    if tbl is None:
+        return False
+    rows = tbl.findall(W + "tr")
+    if len(rows) < 3 or "REMARQUE" not in ee._norm(_text(rows[0])):
+        return False
+
+    def cell3(tr):
+        tcs = tr.findall(W + "tc")
+        return tcs[2] if len(tcs) >= 3 else None
+
+    data_rows = rows[1:]
+    cells = [cell3(tr) for tr in data_rows]
+    if any(c is None for c in cells):
+        return False
+    # Cellules vides consécutives depuis la 1re ligne de clés
+    n = 0
+    for c in cells:
+        if _text(c).strip():
+            break
+        n += 1
+    if n < 2:
+        return False
+    n = n if len(data_rows) > 5 else min(n, 5)
+    nsw = f'xmlns:w="{NS["w"]}"'
+    for k, c in enumerate(cells[:n]):
+        tcpr = c.find(W + "tcPr")
+        if tcpr is None:
+            tcpr = _make("w:tcPr")
+            c.insert(0, tcpr)
+        for old in tcpr.findall(W + "vMerge") + tcpr.findall(W + "vAlign"):
+            tcpr.remove(old)
+        vm = parse_xml(f'<w:vMerge {nsw} w:val="restart"/>' if k == 0 else f'<w:vMerge {nsw}/>')
+        # ordre du schéma : tcW, gridSpan, hMerge, vMerge, tcBorders, shd,
+        # noWrap, tcMar, textDirection, tcFitText, vAlign, hideMark
+        after = [x for x in tcpr if x.tag in (W + "tcW", W + "gridSpan", W + "hMerge")]
+        if after:
+            after[-1].addnext(vm)
+        else:
+            tcpr.insert(0, vm)
+        if k == 0:
+            va = parse_xml(f'<w:vAlign {nsw} w:val="center"/>')
+            hide = tcpr.find(W + "hideMark")
+            if hide is not None:
+                hide.addprevious(va)
+            else:
+                tcpr.append(va)
+        if k:
+            ps = c.findall(W + "p")
+            for p in ps[1:]:
+                c.remove(p)
+            if not ps:
+                c.append(_make("w:p"))
+    first = cells[0]
+    ps = first.findall(W + "p")
+    for p in ps[1:]:
+        first.remove(p)
+    if ps:
+        p = ps[0]
+    else:
+        p = _make("w:p")
+        first.append(p)
+    ppr = p.find(W + "pPr")
+    if ppr is None:
+        ppr = _make("w:pPr")
+        p.insert(0, ppr)
+    for old in ppr.findall(W + "jc"):
+        ppr.remove(old)
+    jc = parse_xml(f'<w:jc {nsw} w:val="right"/>')
+    tail = [x for x in ppr if x.tag in (W + "textDirection", W + "textAlignment", W + "textboxTightWrap",
+                                         W + "outlineLvl", W + "divId", W + "cnfStyle", W + "rPr",
+                                         W + "sectPr", W + "pPrChange")]
+    if tail:
+        tail[0].addprevious(jc)
+    else:
+        ppr.append(jc)
+    k = CLES_H_CM * EMU_PER_CM / h
+    if w * k > CLES_W_MAX_CM * EMU_PER_CM:
+        k = CLES_W_MAX_CM * EMU_PER_CM / w
+    p.append(_picture_run(document, data, w * k, h * k))
+    return True
 
 
 def _floating_run(document, data, cx, cy, pos_h, pos_v, wrap, rel_height):
@@ -1499,7 +1603,11 @@ def finalize(docx_path, items, date_cloture=None, parties_updates=None, initiale
     # rubrique et ne recouvre jamais le texte.
     loc = _locate(body)
     anchor_i = loc["rubrique_cles"] if loc["rubrique_cles"] is not None else loc["titre_cles"]
+    placed = False
     if cles and anchor_i is not None:
+        data, w, h = prepared[id(cles[0])]
+        placed = _keys_photo_in_table(d, loc, anchor_i, data, w, h)
+    if cles and anchor_i is not None and not placed:
         data, w, h = prepared[id(cles[0])]
         # Plus grand côté ≈ 4 cm (GB : 3566 = 3,14 × 4,19 ; 3756 = 4 × 3)
         k = CLES_COTE_CM * EMU_PER_CM / max(w, h)
